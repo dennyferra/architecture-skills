@@ -1,0 +1,191 @@
+Arranging communication
+As a project grows, it tends to become subdivided into services, modules, or whatever you call the components that match its subdomains (or bounded contexts, if you prefer the [DDD] convention). Still, there remain system-wide use cases that require collaboration from many or all of the system’s parts – otherwise the components don’t even form a single system. Let’s see how they can be integrated.
+As integration is not unique to distributed systems – it is present even in smaller programs that need to make data, functions, and classes work together – we’ll take a look at programming and architectural paradigms next.
+Programming and architectural paradigms
+Sharing a database is the greatest sin when you architect Microservices yet Space-Based Architecture is built around shared data. How do these approaches coexist? Does Microservice Architecture make any sense if blatantly violating its principles still results in successful projects?
+Another programming paradox holds a clue. There was C. Then there came C++ to kill C. Then we’ve got Rust to kill C++. Now we have C, C++, and Rust, all of them alive and kickin’.
+Technologies are specialized
+When a new technology emerges, it must show its superiority over existing mature methods. In most cases that is achieved by specialization. Is a car superior to a donkey? It depends. Probably yes, when there are good roads, plenty of gas, and spare parts. A car is narrowly specialized, thus some areas have successfully adopted cars, while others still rely on donkeys.
+The same holds true for programming languages and architectures. C is good when you work close to hardware and need complete control over whatever happens in the system. C++ is great at partitioning business logic, but it lost the simplicity of its predecessor. Rust will likely shine in communication libraries, which are often targeted by hackers, though we have yet to see its wide adoption. Hence the usefulness (and choice) of a tool or programming language depends on the circumstances.
+Let’s turn our attention to your average code. It often mixes together: ● Object-oriented programming that divides the application into a tree of loosely
+interacting pieces.
+
+
+● Functional programming, with the output of one function becoming the input to another, method chaining included.
+● Procedural programming, where multiple functions access the same set of data, which also happens inside classes whose many methods operate their private data members.
+Each programming paradigm fits its own kind of tasks. Moreover, the same three approaches reemerge at the system level:
+Object-oriented (centralized, shared nothing) paradigm – orchestration
+Almost every software project is too complex for a programmer to keep all the details of its requirements and implementation in their mind. Notwithstanding, those details must be written down and run as code.
+The good old way out of the trouble is called divide and conquer. The global task is divided into several subtasks, and each subtask is subdivided again and again – till the resulting pieces are either simple enough to solve directly or too messy to allow for further subdivision. Essentially, we need to split our domain’s control, logic, and data into a single hierarchy of moderately sized components.
+We have heard a lot about keeping logic and data together: an object (or actor, or module, or service – no matter what you call it) must own its data to assure its consistency and hide the complexity of the component’s internals from its users. If the encapsulation of an object's data is violated, the object’s code can neither trust nor ever restructure it. On the other hand, if the data is bound to the logic that deals with it, the entire thing becomes a useful black box which one does not need to look into to operate.
+Adding control to the blend is more subtle, but no less crucial than the encapsulation discussed above. If an object commands another thing to do something, it must receive the result of the delegated action to know how to proceed with its own task. Returning control after the action is conducted enables separation of high-level supervising (orchestration, integration) logic from low-level algorithms which it drives, adding depth to the structure.
+The ability to address complex domains by reducing the whole to self-contained pieces makes object-oriented design ubiquitous. This paradigm, when applied to distributed
+
+
+systems, gives birth to Microservices, Orchestrated Services, and Service-Oriented Architecture.
+Functional (decentralized, streaming) paradigm – choreography
+Sometimes you don’t need that level of fine-tuning for the behavior of the system you build – it operates as an assembly line with high throughput and little variance: its logic is made of steps that resemble work stations along a conveyor belt through which identically structured pieces of data flow. In that case there is very little to control: if an item is good, it goes further, otherwise it just falls off the line. Here the control resides in the graph of connections, the domain logic is subdivided, while the data is copied (or, more rarely, moved) between the components.
+Functional or pipelined design is famous for its simplicity and high performance as the majority of processing steps can be scaled. However, its straightforward application lacks the depth needed for handling complex processes, which would translate into webs of relations between hundreds of functions present at the same level of design. It is also inefficient for choose-your-own-adventure-style (control) systems where too many too short conveyor belts would be required, negating the paradigm’s benefits. And it may not be the right tool for making small changes in large sets of data as you’ll likely need to copy the whole dataset between the constituent functions.
+
+
+In distributed systems the functional paradigm is disguised as Choreographed Event-Driven Architecture, Data Mesh, and various batch or stream processing [DDIA] Pipelines.
+Procedural (data-centric) paradigm – shared data
+The final approach is integration through data. There are cases where the domain data and business logic differ in structure – you cannot divide your project into objects because each of the many pieces of its logic needs to access several (seemingly unrelated) parts of its data.
+In the data-centric paradigm logic and data are orthogonal. There are two ways to deal with the control:
+● In procedural programming, like in object-oriented paradigm, control is implemented inside the logic, making the logic layer hierarchical (orchestrated), as on the diagram above.
+
+
+● Another, much less common, option relies on Observer [GoF] to provide data change notifications, resulting in decentralized (choreographed) application logic, as shown below.
+The data-centric approach works well for moderately-sized projects with a stable data model (like reservation of seats in trains or the game of chess). The best-known distributed data-centric architectures include Services with a Shared Database and Space-Based Architecture.
+Composite cases
+The three programming paradigms tend to collaborate: ● An ordinary class is object-oriented on the outside but procedural inside: each of its
+methods can access any of its private data members. Moreover, a class method may chain function calls, applying the functional paradigm to two or three lines of its code. ● Cell-Based Architecture tends to use choreography (pub/sub) between Cells and orchestration or communication via a shared database inside them [DEDS].
+
+
+● A system of Services (or Space-Based Architecture) may be integrated through both an Orchestrator and a Shared Database (or processing grid and data grid, respectively), see Sandwich.
+Reality is more complex
+We have reviewed a few cases directly supported by common programming languages. However, there is a wide variety of possible combinations of (at least) the following dimensions, each making a unique programming paradigm:
+● Synchronous (method calls) vs asynchronous (messaging), with closely related: ○ Imperative vs reactive. ○ Blocking vs non-blocking.
+● Centralized (orchestrated) vs decentralized (choreographed) flow. ● Shared data (tuple space) vs shared nothing (messaging). ● Commands (actors) vs notifications (agents). ● One-to-one (channels) vs many-to-one (mailboxes) vs one-to-many (multicast) vs
+many-to-many (gossip) communication. Some of the combinations look impossible or impractical, others are narrowly specialized thus uncommon, while many more are commonplace. Discussing all of them would require insights from people who have used them in practice and would likely take a dedicated book.
+Summary
+We have deconstructed the most common programming paradigms into their driving forces and shown how those forces shape distributed architectures:
+● An object-oriented system relies on hierarchical decomposition of a complex domain, just like SOA and Orchestrated (Micro-)Services do.
+● Functional programming streams data through a sequence of transformations, which is the idea behind Choreographed Event-Driven Architecture and Data Mesh.
+● Procedural style lets any piece of logic access the entire project’s data, resembling Space-Based Architecture and Services with a Shared Database.
+Now let’s examine each of these approaches in depth:
+Orchestration
+The most straightforward way to integrate services is to add a coordinating layer, called Orchestrator after the person that assigns parts in an orchestra, on top of them:
+
+
+The good thing is that your orchestrator has explicit code for every use case it covers and every running scenario gets an associated thread, coroutine, or object so that you are able to attach to the orchestrator and debug any use case step by step. Nor do you have to worry about keeping the state of the services consistent as they are passive with all the changes in the system being driven by the orchestrator.
+Orchestration is the default approach for single-process (desktop) applications where it is faster to call into an orchestrated module and return than to send it a message. However, in distributed systems orchestration doubles the communication overhead (when compared to choreography or shared data) as every method call into an orchestrated service uses two messages: request and confirmation.
+Roles
+In a backend which serves client requests an Orchestrator takes the role of Facade [GoF] – a module that provides and implements a high-level interface for a multicomponent system. It sends requests to the underlying services and waits for their confirmations – the mode of action that can be wrapped in an RPC (remote procedure call). The state of each scenario that the facade runs resides in the associated thread’s or coroutine’s call stack (for Reactor or Half-Sync/Half-Async implementations, respectively) or in a dedicated object (for Proactor).
+A Facade also supports querying the services in parallel and collecting the data returned into a single message through the Splitter and Aggregator patterns of [EIP]. That reduces latency (and resource consumption as the whole task is completed faster) for scatter-gather requests when compared to sequential execution.
+Embedded and systems programming – the areas that deal with automating control of hardware or distributed software – employ Orchestrators as Mediators [GoF] – components
+
+
+that keep the state of the whole system (and, by implication, any hardware it may manage) consistent by enacting a system-wide reaction to any observable change in any of the system’s constituents. A Mediator operates in non-blocking, fire-and-forget mode which is more characteristic of choreography, to be discussed below. This also means that you will not be able to debug a use case as a thread – because there are no predefined scenarios in control software!
+Such a difference may be rooted in the direction of the control and information flow: in a backend it comes as a complex, high-level request while a control system reacts to a flood of low-level events.
+Dependencies
+By default an Orchestrator depends on each service which it manages – that means that a change in a service’s interface or contract – caused by fixing a bug, adding a feature, or optimizing performance – requires corresponding changes in the orchestrator. That is acceptable as the orchestrator’s client-facing, high-level logic tends to evolve much faster than the business rules of the lower layer of services, therefore the team behind the orchestrator, unrestricted by other components depending on it, will likely release way more often than any other team. However, as the number of the managed services and the lengths of their APIs increase, so does the amount of information that the orchestrator’s team must remember and the influx of changes which they must integrate in their code. For a large project the workload of supporting the orchestration layer may paralyze its development – that was a major reason behind the decline of Enterprise SOA where ESB used to orchestrate all the interactions in the system, including those between domain-level services and components of the utility layer.
+Another option, which appears in Plugins and develops in Microkernel and Hexagonal Architecture, stems from dependency inversion: the orchestrator defines an SPI (service provider interface) for every service. That makes each service depend on the orchestrator so that a single orchestrator’s team does not need to follow updates of the multiple services’
+
+
+APIs – instead it initiates the changes at its own pace. However, with that approach the design of an SPI requires coordination from the teams on both sides of it and the once settled interface becomes hard to change. The most famous example of modules that implement SPIs are OS drivers.
+Furthermore, some domains develop that idea into a Hierarchy: when services implement related concepts, they may match a single SPI, making the orchestrator simpler (as there is no further need for its developers to remember multiple interfaces). That is the case with telecom or payment gateways and it may also be found with trees of product categories in online marketplaces.
+All kinds of orchestration allow for an easy addition of new use cases which may even involve new services as that changes nothing in the existing code. However, removing or restructuring (splitting or merging) previously integrated services requires much work within the orchestrator, except for in a Hierarchy where all the services implement the same interface which means that the code in the orchestrator does not depend (much) on any specific child.
+
+
+Mutual orchestration
+In some systems there are several services that have their own kinds of clients (for example, employees of different departments). Each of the services tries hard to process its clients’ requests on its own but occasionally still needs help from other parts of the system. This creates a paradoxical case where several services orchestrate each other:
+As each of the services depends on the APIs of the others, any change to any interface or composition of such a system requires consent and collaboration from every team as it impacts the code of all the services.
+
+
+In real life services are likely to be layered, with their upper layers acting as both internal and external Orchestrators. Layering isolates interdependencies to the relatively small application-level components and resolves, to an extent, the seemingly counterintuitive case of mutual orchestration as now there is an explicit, though fragmented, system-wide orchestration layer.
+Summary
+Orchestration represents use cases as a code, allowing for an orchestrated system to support many complex scenarios. Dealing with errors is as trivial as properly handling exceptions. This approach trades performance for clarity.
+Choreography
+Another integration option, named choreography after seemingly spontaneous interactions between dancers, is to build a Pipeline to pass every client’s request through a chain of components:
+In that case there is no owner for workflows – each request is just a data packet which is transformed multiple times as it passes through the pipeline. Debugging is mostly limited to
+
+
+reading logs as there is no dedicated component to connect a debugger to for single-step execution of a use case. Nor is there a single piece of code to define each of the system-wide scenarios – their logic emerges from the graph of event channels between services and from message types that each involved event handler sends. Maintaining the consistency of the services’ states is the responsibility of the services themselves as there is none to supervise them.
+On the bright side, there is no communication overhead caused by response messages as there are no responses – the processing cost is one message per service, half of the cost for an orchestrated architecture. Still, messages in choreographed systems tend to be longer than those used with orchestration as each message needs to carry the entire request’s state – there is no Orchestrator to own the state and distribute parts of the request’s payload among involved services.
+Latency may also be suboptimal as parallelizing execution of a request is easier said than done because in a purely choreographed system there is no place (called Aggregator [EIP]) to collect multiple related messages, which also means that there is no associated cost in resources (RAM and CPU time) for storing their payloads. Please note that an Aggregator, when added, starts orchestrating the system – it stands between the client and services and meddles with the traffic and logic. It spends resources to store the received messages for aggregation, and the messages start forming request/confirm pairs – which are characteristic of orchestration.
+Still another trouble with choreography comes from its weakness in error processing. When a service in the middle of a request processing pipeline encounters an error, it cannot generate the normal output which would have been sent further downstream. One option is to fill in a null (or error) value but in that case each receiver of the message should remember to check for null and know how to deal with the error. Another way is adding a dedicated error channel for each service to push failed requests into, but that complicates the high-level system’s architecture. Moreover, a failure in the middle of processing a request may cause the services to end up with inconsistent data if no special attention (i.e. a new kind of request to compensate the original one) is paid to roll back the partial change.
+
+
+Please note that all of the above is comfortably handled by an Orchestrator. Essentially, the exception handling, which an Orchestrator covers within its code, in a choreographed system escalates to the system’s architecture level.
+Early response
+The ordinary mode of action for a pipeline – sending the final results of processing to the client – requires either for the tail of the pipeline to send data to its head or for existence of a stateful intermediate component – Gateway – to receive the client’s request, forward it to the head of the pipeline, wait on the pipeline’s tail for the result of processing, and return it to the client. That is necessary because a client would usually open a single connection which is impossible to share between multiple services, namely the (receiving) head and (sending) tail of the pipeline.
+The gateway, if used, may parallelize processing of scatter-gather requests by turning into an API Gateway which is a kind of Orchestrator. Which means that the system changes its paradigm from choreography to orchestration.
+It is possible to avoid both adding a Gateway and having the cyclic dependency if clients don’t immediately need the final results of processing their requests. In such a case the service which receives the original request does its (first) step of processing, sends the response to the client, and then notifies services down the pipeline. Though such a use case
+
+
+seems to be unlikely, it happens in real life, for example, with pizza delivery. As soon as a buyer fills in their contact details and pays for the food, the order can be confirmed and forwarded to the kitchen. When it is ready it’s forwarded to the delivery, and finally the physical goods appear at the buyer’s door.
+Early response allows for choreography to shine in its purest form: with extensibility, high performance, but also high latency. A similar approach may be used in Service-Based Architecture (aka Macroservices) for communication between the services (bounded contexts [DDD]) if they only need to notify each other of events without waiting for responses.
+Dependencies
+A pipeline may be built with downstream or upstream dependencies or with a shared schema.
+If services communicate through commands, each service depends on all the direct destinations of its commands as it must know each of the APIs which it uses. This mode of communication is mostly used with Actors that power embedded, telecom, messengers, and some banking systems. Downstream dependencies make it easy to add input chains (upstream services that deal with new hardware or external clients) although changing anything at the output end of the pipeline is going to break the input parts that send messages to the component changed.
+
+
+Upstream dependencies come from the publish/subscribe model (Event Collaboration) where each service broadcasts notifications to any interested subscriber about what it has done. This way of building systems engines Event-Driven Architecture which is used in high-load backends. Extending or truncating an already implemented request processing tree is as easy as adding or removing subscribers to existing events but the creation of a new event source will require changes in the downstream components. The easy addition of downstream branches supports new customer experiences and analytical features which businesses are hungry for.
+
+
+The final option is for the entire pipeline to use a uniform message format (Stamp Coupling) which often contains one dedicated field per service involved. This way a service depends only on the message header (with the list of the fields and a record id) and the format of the single field it reads (stores data) or writes (retrieves data as a Content Enricher [EIP]). That works well with system-wide queries but binds all the services to the schema of the message in a way similar to accessing a shared database (to be discussed below). Such an architecture decouples the services to the extent that any of them can be freely added or removed, together with the message field(s) it fills or reads.
+A peculiar feature of choreography is the ability to cut and cross-link pipelines with compatible interfaces by changing a single service (or even system configuration if you build it with communication channels). That gives it a lot of flexibility – as long as you can comprehend all the dependencies (and channels) in the system, which becomes non-trivial as it grows.
+
+
+Multi-choreography
+It is very common for a service to participate in multiple pipelines, especially if it owns a database – as there should be a use case which fills in the data and at least one other scenario which reads from that database. Each pipeline makes the service depend on one or more of the interfaces it communicates with, which often belong to multiple services, thus increasing the coupling between system components and impairing future structural changes.
+Summary
+Overall, choreography seems to be a lightweight approach that prioritizes throughput over latency and is suitable for highly-loaded scenarios of limited complexity. However, a choreographed system will likely become unintelligible if it is made to support more than a few use cases.
+There is a decent overview from Microsoft.
+Shared data
+The final approach is integration through shared data (Shared Repository):
+The shared data is a “blackboard” available for each service to read from and write to. It is passive (as controlled by the services) and does not contain any logic except for the data schema, which represents a part of the domain knowledge. That makes communication through shared data the antipode of orchestration, which also features a shared component, namely an Orchestrator, which is, however, active (controls services) and contains business logic, not data.
+Shared data can be used for storage, messaging, or both:
+
+
+Storage
+The most common case of shared data is persistent storage (usually a database, sometimes a file system) for a (sub)domain that comprises functionally independent services which operate on a common dataset. For example, a ticket purchase service and a ticket refund service share a database of ticket details. The ticket purchase service reads in the available seats and fills in ticket data for purchases. The ticket refund service should be able to find all tickets bought by a user and delete the user data from seats refunded. The only communication between the purchase and refund services is the shared database of tickets or seats, so that one of them sees the changes made by the other the next time it reads the data.
+With this model the services don’t depend on each other – instead, they depend on the shared (domain) data format and the database technology. Thus, it is easy to add, modify, or remove services but hard to change the shared data structure or the database vendor.
+Services usually need to coordinate their actions. Commonly, services with a shared database rely on a messaging Middleware for communication. Users of our ticketing system will want to be notified (through email, SMS or an instant message) when a free seat that they are interested in appears. We’re not going to complicate either of the existing services by integration with instant messengers, so we will create a new notification service, which must track each returned ticket to see if any user wants to buy it. This is easily implemented
+
+
+by the refund service publishing and the notification service subscribing to a ticket refund event, mixing in a bit of choreography into our data-centric backend.
+Another case is found with data processing pipelines where an element may periodically read new files from a folder or new records from a database table to avoid implementing notifications. This increases latency and may cause a little CPU load when the system is idle, but is perfectly ok for long-running calculations.
+
+
+Finally, there is the rarely used option of an external Scheduler which selects the services which should run based on the data available. This is known as Blackboard System, and something similar happens in 3D game engines. The scheduler (which in this case serves as an Orchestrator) is needed when CPU (or GPU or RAM) resources are much lower than what the services would consume if all of them ran in parallel, thus they must be given priorities, and the priorities change based on the context which is regularly estimated from the latest data.
+There is no clear distinction between Proxy and Orchestrator, and between Middleware and Shared Repository. Their topologies are identical, and functionality is often intermixed. Indeed, a database can be used for messaging, as we see below, and many communication frameworks store the history of messages; while the managing layer can both provide protocol support and implement use cases, as seen with API Gateways. A Scheduler, which is normally a Proxy with a simple round-robin or preemption algorithm, in Blackboard is delegated complex strategic planning, which turns it into an Orchestrator.
+
+
+Messaging
+The other, not as obvious, use case for shared data is messaging, which is implemented by the sender writing to a (shared) queue (or log) while the recipient is waiting to read from it. Queues can be used for any kind of messages: request/confirm pairs, commands, or notifications. Each service may have a dedicated queue (either input for commands mode or output for notifications), a pair of queues (messages from the service’s output are duplicated by an underlying distributed Middleware to input queues of their destinations), or there may be a queue per communication channel, or a single queue for the entire system (or one global-level queue per message priority) with each message carrying destination id (for commands) or topic (for notifications).
+The use of shared data for messaging turns our data store into a Middleware. The dependencies are identical to those in choreography – each service depends on the APIs of its destinations for commands or its sources for notifications.
+There should be a means for the recipient of a message to know about its arrival so that it starts processing the input. Usually a messaging Middleware implements a receive() method for the service to block on. However, very low latency applications, like HFT, may busy-wait by repeatedly re-reading the shared memory so that the service starts processing the incoming data immediately on its arrival, bypassing the OS scheduler. This is the fastest means of communication available in software.
+Full-featured
+Finally, some (usually distributed) data stores implement data change notifications. That allows for the services to communicate through the data store in near real-time, removing
+
+
+both the need for an additional Middleware and interdependencies for the services. Such a system follows the Shared Repository pattern of [POSA4] which was rectified as Space-Based Architecture. In our example, the available seats notification service subscribes to changes in the seats data in the database – this way it does not need to be aware of the existence of other services at all. We can also move the email notifications logic of the ticket purchase service into a separate component which would track purchases in the database and send a printable version of each newly acquired ticket to the buyer’s email address which can be found in the ticket details in the database.
+Summary
+Communication through shared data is best suited for data-centric domains (for example, ticket purchase). It allows for the services to be unaware of each other’s existence, just as they are with orchestration, but the structure of the domain data becomes hard to change as it is referenced all over the code. Shared data may also be used to implement messaging.
+Comparison of communication styles
+We have briefly discussed three approaches to communication: orchestration, choreography, and shared data. Let’s recall when it makes the most sense to use each of them.
+● Orchestration is built around use cases. They are easy to program and add, no matter how complex they become. Thus, if your (sub)domain is coupled, or your understanding of it is still evolving, this is the way to go, as you will be able to change the high-level logic in any imaginable way because you express it as convenient imperative code.
+● Shared data is all about… er… domain data. If you really (believe that you) know your domain, and it deals with coupled data – this is your chance. You may even add in an Orchestrator if there are use cases that involve multiple subdomains. The business logic is going to be easy to extend while changes to the data schema are sure to cause havoc.
+● Choreography pays off for weakly coupled domains with a few simple use cases. It has good performance and flexibility, but lacks the expressive power of orchestration and becomes very messy as the number of tasks and components grows. It works best with independent teams and delayed processing – when users are not waiting for the final results of their actions.
+There is advice from Microsoft and [DEDS] which makes perfect sense: use choreography for communication between bounded contexts (subdomains) [DDD] but revert
+
+
+to orchestration (or maybe shared data) inside each context. Indeed, subdomains are likely to be loosely coupled while most user requests don’t traverse subdomain boundaries – which kindles hope that their interactions are few and not time-critical. If we follow the advice, we get Cell-Based Architecture (WSO2 definition), which collects the best of two worlds: orchestration and/or shared data for strongly coupled parts and choreography between them.
+By the way, you could have noticed a few odd cases: ● An Orchestrator in a control system does not run scenarios and its mode of action
+resembles choreography. ● A choreographed system may use a shared message format, which makes it
+resemble a system with shared data, even though no shared database is present. ● A shared database may be used to implement messaging for an orchestrated or
+choreographed system, effectively becoming a Middleware. That likely means that our distinction between the modes of communication is a bit artificial and there exists a yet unknown deeper model to look for.
+
+
+Part 2. Basic metapatterns
+Basic metapatterns are both common stand-alone architectures and building blocks for more complex systems. They include the single-component Monolithic Architecture and the results of its division along each of the coordinate axes, namely abstractness, subdomain, and sharding:
+Monolith
+A Monolith is a single-component system, the simplest possible architecture. It is easy to write but hard to evolve and maintain.
+Includes: Reactor, Proactor, and Half-Sync/Half-Async.
+Shards
+Shards are multiple instances of a Monolith. They are scalable but usually require an external component for coordination.
+Includes: Shards and Amazon Cells, Replicas, Pool of Stateless Instances, and Create on Demand.
+
+
+Layers
+Layers contain one component per level of abstraction. The layers may vary in technologies and qualities and scale individually.
+Includes: Layers and Tiers.
+Services
+Services organize a system into subdomains, often resulting in parts of comparable size which can be assigned to dedicated teams. However, a system of Services is hard to synchronize or debug.
+Includes: Service-Based Architecture, Modular Monolith (Modulith), Microservices, Device Drivers, and Actors.
+Pipeline
+A Pipeline is a kind of Services with unidirectional flow. Each service implements a single step of data processing. The system is flexible but may grow out of control.
+Includes: Pipes and Filters, Choreographed Event-Driven Architecture, and Data Mesh.
+

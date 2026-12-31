@@ -1,0 +1,494 @@
+Appendix E. Evolutions of architectures.
+This appendix details dozens of evolutions of metapatterns to show how they connect together. The evolutions probably have practical value through listing prerequisites, benefits, and drawbacks, but I am not sure that many readers will get through them without becoming bored to death. The metapattern chapters in the main parts of the book include abridged versions of the sections below.
+Duplicate and similar evolutions are omitted, and I did not write any evolutions for fragmented metapatterns as you should be able to infer them on your own after having read the book. Furthermore, for some reason I don’t know of any evolutions for the implementation metapatterns, except for those that re-integrate the custom parts of the system into its core, mostly to improve the system’s performance. However, such evolutions are trivial, thus omitted.
+Evolutions of a Monolith that lead to Shards
+One of the main drawbacks of the monolithic architecture is its lack of scalability – a single running instance of your system may not be enough to serve all its clients no matter how many resources you add in. If that is the case, you should consider Shards – multiple instances of a Monolith. There are following options:
+● Self-managed Shards – each instance owns a part of the system’s data and may communicate with every other instance (forming a Mesh).
+● Shards with a Sharding Proxy – each instance owns a part of the system’s data and relies on the external component to choose the right shard for the client.
+● A Pool of stateless instances with a Load Balancer and a Shared Database – any instance can process any request, but the database limits the throughput.
+● A stateful instance per client with an external persistent storage – each instance owns the data related to its client and runs in a virtual environment (i.e. web browser or an actor framework).
+Implement a Mesh of self-managed shards
+Patterns: Sharding (Shards), Mesh. Goal: scale a low-latency application with weakly coupled data. Prerequisite: the application’s data can be split into semi-independent parts.
+
+
+It is possible to run several instances of an application (shards), with each instance owning a part of the data. For example, a chat may deploy 16 servers, each responsible for a subset of users whose hashed names end in specific 4 bits (0 to 15). However, some scenarios (e.g. renaming a user or adding a contact) may require the shards to intercommunicate. And the more coupled the shards become, the more complex a mesh engine is required to support their interactions, up to implementing distributed transactions, at which point you will have written a distributed database.
+Pros: ● The system scales to a predefined number of instances. ● Perfect fault tolerance if replication and error recovery are implemented. ● Latency is kept low. Cons: ● Direct communication between the shards (the mesh engine logic) is likely to be quite
+complex. ● Intershard transactions are slow and/or complicated and may corrupt the data if
+undertested. ● A client must know which shard owns its data to benefit from low latency. An
+Ambassador Sharding Proxy may be used on the client’s side.
+Split the data into isolated shards and add a Sharding Proxy
+Patterns: Sharding (Shards), Sharding Proxy (Proxy), Layers. Goal: scale an application with sliceable data. Prerequisite: the application’s data can be sliced into independent, self-sufficient parts. If all the data a user operates on, directly or indirectly, is never accessed by other users, then multiple independent instances (shards) of the application can be deployed, each owning an instance of a database with data for a subset of the system’s users. A special kind of Proxy, called Sharding Proxy, redirects a user request to a shard that has the user’s data. Pros: ● Perfect static (predefined number of instances) scalability. ● Failure of one shard does not affect the users of the other shards. ● Canary Release is supported. Cons:
+
+
+● The sharding proxy is a single point of failure unless replicated, and it also increases latency unless deployed as an Ambassador.
+Separate the data layer and add a Load Balancer
+Patterns: Pool (Shards), Shared Repository, Load Balancer (Proxy), Layers. Goal: achieve limited scalability and elasticity with little effort. Prerequisite: the persistent data is of manageable size. As data moves into a dedicated layer (Shared Database or Shared File System), the application becomes stateless and instances of it can be created and destroyed dynamically depending on the system’s load. However, the shared repository becomes the system’s bottleneck unless Space-Based Architecture is used. Pros: ● Easy to implement. ● Dynamic scalability. ● Failure of a single instance only affects a few users transiently. ● Canary Release is supported. Cons: ● The database limits the system’s scalability and performance. ● The load balancer and shared repository increase latency and are single points of
+failure.
+Dedicate an instance to each client
+
+
+Patterns: Create on Demand (Shards), Shared Repository, Virtualizer (Microkernel), Layers.
+Goal: very low latency, dynamic scalability, and failure isolation. Prerequisite: each client’s data is small and independent of other clients. Each client gets an instance of the application which preloads their data into memory. This way all the data is instantly accessible and a processing fault associated with one client never affects the other clients. As systems tend to have thousands to millions of clients, it is inefficient to spawn a process per client. Instead, more lightweight entities are used: a web app in a browser or an actor in a distributed framework. Pros: ● Nearly perfect dynamic scalability (limited by the persistence layer). ● Good latency as everything happens in memory. ● Fault isolation is one of the features of distributed frameworks. ● The frameworks are available out of the box. Cons: ● Virtualization frameworks tend to introduce a performance penalty. ● You may need to learn an uncommon technology. ● Scalability and performance are still limited by the shared persistence layer.
+Further steps
+In most cases sharding does not change much inside the application, thus the common evolutions for Monolith (to Layers, Services, and Pipeline) remain applicable after sharding. We’ll focus on the scalability of the resulting architectures:
+● Layers can be scaled (often to a dramatic extent) and deployed individually, as exemplified by the Three-Tier Architecture.
+● Services allow for subdomains to scale independently with the help of Load Balancers or a Middleware. They also improve performance of the data storage as each service uses its own database which is often chosen to best fit its specific needs.
+● Granular scaling also applies to Pipelines, but in many cases it does not make much sense because pipeline components tend to be lightweight and stateless, making it easy to scale the pipeline as a whole.
+A few specific evolutions of Shards deal with the drawbacks: ● Space-Based Architecture reimplements Shared Repository with a Mesh. Its main
+goal is to make the data layer dynamically scalable, but the results are limited by the CAP theorem thus, depending on the mode of action, it can either provide very high performance with no consistency guarantees for a small dataset, or reasonable
+
+
+performance for a huge dataset. It blends the best features of stateful Shards and Shared Database (being an option for either pattern to evolve to) but may be quite expensive to run and lacks support for analytical queries. ● Orchestrator, a mirror image of Shared Database, is another option for implementing use cases that deal with data of multiple shards without the need for the shards to intercommunicate. Stateless Orchestrators scale perfectly but may corrupt the data if two of them write to an overlapping set of records.
+Evolutions of a Monolith that result in Layers
+Another drawback of Monolith is its … er … monolithism. The entire application exposes a single set of qualities and all its parts (if they ever emerge) are deployed together. However, life awards flexibility: parts of a system may benefit from being written in varying languages and styles, and deployed with different frequency and amount of testing, sometimes to specific hardware or end users’ devices. They may need to vary in security and scalability as well. Enter Layers – the subdivision by the level of abstractness:
+● Most monoliths can be divided into three or four layers. ● It is common to see the database separated from the main application. ● Proxies (e.g. a Firewall, Cache, or Reverse Proxy) are common additions to the
+system. ● An Orchestrator adds a layer of indirection to simplify the system’s API for its clients.
+Divide into Layers
+Patterns: Layers. Goal: let parts of the system vary in qualities, improve the structure of the code. Prerequisite: there is a natural way to separate the high-level logic from the low level implementation details and dependencies.
+
+
+Most systems apply layering by default as it grants a lot of flexibility at very little cost. Common sets of layers are: UI, tasks (orchestration), domain (detailed business rules) and infrastructure (database and libraries) or frontend, backend and data.
+Pros: ● It is a natural way to specialize and decouple two or three development teams. ● The layers may vary in virtually any quality:
+○ They are deployed and scaled independently. ○ They may run on different hardware, including client devices. ○ They may vary in programming language, paradigm, and release cycle. ● Most changes are isolated to a single layer. ● Layering opens a way to many evolutions of the system. ● The code becomes easier to read. Cons: ● Dividing an existing application into layers may take some effort. ● There is a small performance penalty.
+Use a database
+Patterns: Layers, Shared Database (Shared Repository). Goal: avoid implementing a database. Prerequisite: the system needs to query (and maybe also edit) a large amount of data. A database is non-trivial to implement. While ordinary files are good for small volumes of data, as your needs grow so needs to grow your technology. Deploy a database. Pros: ● A well-known database is sure to be more reliable than any in-house implementation. ● Many databases provide heavily optimized algorithms for querying data. ● You can choose specific hardware to deploy the database to. ● Your (now stateless) application will be easy to scale. Cons: ● Databases are complex and require fine-tuning. ● You cannot adapt the database engine to your evolving needs. ● Most databases do not scale. ● You are stepping right into vendor lock-in. Further steps: ● Deploy multiple instances of your application behind a Load Balancer. ● Continue the transition to Layers by separating the high-level and low-level business
+logic. ● Polyglot Persistence improves performance of the data layer. ● CQRS handles read and write requests in separate services.
+
+
+● Space-Based Architecture has low latency and allows for dynamic scalability of the whole system, including the data layer.
+● Hexagonal Architecture will allow you to switch to another database in the future.
+Add a Proxy
+Patterns: Layers, Proxy. Goal: avoid implementing generic functionality. Prerequisite: Your system serves clients (as opposed to controlling hardware). A Proxy is placed between your system and its clients to provide generic functionality that otherwise would have to be implemented by the system. The kinds of Proxy to use with Monolith are: Firewall, Cache, Reverse Proxy, and Adapter. Multiple proxies can be deployed. Pros: ● You save some time (and money) on development. ● A well-known proxy is likely to be more secure and reliable than an in-house
+implementation. ● You can choose the hardware to deploy the proxy to. Cons: ● Latency degrades, except for Response Cache where it depends on frequency of
+identical requests. ● The proxy may fail, which increases the chance of total failure of your system. ● Beware of vendor lock-in. Further steps: ● Another kind of Proxy may be added. ● Some systems employ a Proxy per client, leading to Backends for Frontends.
+
+
+Add an Orchestrator
+Patterns: Layers, Orchestrator. Goal: provide a high-level public API with improved developer experience and performance. Prerequisite: the API of your system is fine-grained and there are common use cases which repeat certain sequences of calls to your API. A well-designed Orchestrator should provide a high-level API which is intuitive, easy to use, and coarse-grained to minimize the number of interactions between the system and its clients. An old way to access the original system’s API may still be maintained for uncommon use cases or legacy client applications (open orchestration). As a matter of fact, you program the common application logic on behalf of your clients. Pros: ● Client applications become easier to write. ● Latency improves. Cons: ● You get yet another moving part to design, test, deploy, and observe; and lots of
+design meetings between the development teams for a bonus. ● The new coarse-grained interface will likely be less powerful than the original one. Further steps: ● Backends for Frontends use an Orchestrator per client type.
+Further steps
+Applying one of the evolutions discussed above does not prevent you from following another one of them, or even the same one for a second time:
+● A layer can sometimes be split into two layers. ● A database can be added. ● Multiple kinds of Proxies are OK. ● If you don’t have an orchestration layer yet, you may add one. Those were evolutions from Layers to Layers.
+Another set of evolutions stems from splitting one or more layers into Services: ● Splitting a Proxy and/or Orchestrator yields Backends for Frontends where requests
+from each kind of client are processed by a dedicated component. ● Splitting the layer with the main business logic results in Services, possibly
+augmented with layers of Middleware, Shared Database, Proxies and/or
+
+
+Orchestrator. If all the other layers beside the business logic layer remain monolithic, it is a Sandwich. ● Splitting the database layer leads to Polyglot Persistence with specialized storages. ● If all the layers share the domain dimension and are split along it, Layered Services (or its subtype CQRS) emerge. ● If each layer is split along its own domain, the system follows Service-Oriented Architecture that is built around component reuse. ● Finally, some domains support Hierarchy – a tree-like architecture where each layer takes a share of the system’s functionality.
+
+
+In addition, ● Distributed systems usually allow for the scaling of one or more layers. ● A layer may employ Plugins for better customizability. ● The UI and infrastructure layers may be split and abstracted according to the rules of
+Hexagonal Architecture (or its subtype Separated Presentation). ● The system can often be extended with Scripts, resulting in a kind of Microkernel.
+Evolutions of a Monolith that make Services
+The final major drawback of Monolith is the cohesiveness of its code. The rapid start of development begets a major obstacle for project growth: every developer needs to know the entire codebase to be productive, and changes made by individual developers overlap and may break each other. Such distress is usually solved by dividing the project into components along subdomain boundaries (which tend to match bounded contexts [DDD]). However, that requires a lot of work, and good boundaries and APIs are hard to design. Thus many organizations prefer a slower iterative transition.
+● A Monolith can be split into Services right away. ● Or only the new features may be added as new services. ● Or the weakly coupled parts of existing functionality may be separated, one at a time. ● Some domains allow for sequential data processing best described by Pipelines.
+
+
+Divide into Services
+Patterns: Services. Goal: facilitate development by multiple teams, improve the code, and decouple the qualities of subdomains. Prerequisite: there is a natural way to split the business logic into loosely coupled subdomains, and the subdomain boundaries are sure to never change in the future. Splitting a Monolith into Services by subdomain is risky in the early stages of a project while the domain understanding is evolving (in-process modules are less risky but provide fewer benefits). However, this is the way to go as soon as the codebase becomes unwieldy due to its size. Pros: ● Supports multiple, relatively independent and specialized development teams. ● Lowers the penalty imposed by the project’s size and complexity on the velocity of
+development and product quality. ● Each team may choose the best fitting technologies for its component. ● The services can differ in their qualities. ● Flexible deployment and scaling. ● A certain degree of error tolerance for asynchronous systems. Cons: ● It takes a lot of work to split a Monolith. ● Any future changes to the overall structure of the domain will be hard to implement. ● Sharing data between services is complicated and error-prone. ● System-wide use cases are hard to understand and debug. ● There is a moderate performance penalty for system-wide use cases.
+Add or split a service
+Patterns: Services. Goal: stop digging, get some work for novices who don’t know the entire project. Prerequisite: the new functionality you are adding or the part you are splitting is weakly coupled to the bulk of the existing monolith.
+
+
+If your monolith is already hard to manage, but a new functionality is needed, you can try dedicating a separate service to the new feature(s). This way the monolith does not become larger – it is even possible that you will move a part of its code to the newly established service.
+If you are not adding a new feature but need to change an old one – use the chance to make the existing monolith smaller by first separating the functionality which you are going to change from its bulk. At the very minimum this two-step process lowers the probability of breaking something unrelated to the required changes of behavior.
+Pros: ● The legacy code does not increase in size and complexity. ● The new service is transferred to a dedicated team which does not need to know the
+legacy system or use the old technologies. ● The new service can be experimented with and even rewritten from scratch. ● The likely faults of the new service won’t crash the main application. ● The new service can be tested and deployed in isolation. ● The new service can be scaled independently. Cons: ● The new service will have a hard time sharing data or code with the main application. ● Use cases that involve both the new service and the old application are hard to
+debug. ● There is a moderate performance penalty for using the service. Further steps: ● Continue disassembling the monolith.
+Divide into a Pipeline
+Patterns: Pipeline (Services). Goal: decrease the complexity of the code, make it easy to experiment with the steps of data processing, and distribute the task over multiple CPU cores, processors, or computers. Prerequisite: the domain can be represented as a sequence of coarse-grained data processing steps. If you can treat your application as a chain of independent steps that transform the input data, you can rely on the OS to schedule them, and you can also dedicate a development team to each of the steps. This is the default solution for a system that processes a stream of a single type of data (video, audio, or measurements). It has excellent flexibility. Pros: ● Nearly abolishes the influence of the project size on development velocity. ● The project’s teams become almost independent. ● Flexible deployment and scaling. ● Naturally supports event replay for reproducing bugs, testing, or benchmarking
+individual components.
+
+
+● It is possible to have multiple implementations for each of the steps of data processing.
+● Does not require any manual scheduling or thread synchronization. Cons: ● Latency may skyrocket. ● As the number of supported scenarios grows, so does the number of components
+and pipelines. Soon there’ll be nobody who understands the system as a whole.
+Further steps
+As your knowledge of the domain and your business requirements change, you may need to move some functionality between the services to keep them loosely coupled. Sometimes you have to merge two or three services together. So it goes.
+Systems of Services or Pipelines are quite often extended with special kinds of layers: ● Middleware takes care of deployment, intercommunication, and scaling of services. ● Shared Repository lets services operate on and communicate through shared data. ● Proxies are ready-to-use components that add generic functionality to the system. ● Orchestrator encapsulates use cases that involve multiple services, so that the
+services don’t need to know about each other.
+
+
+Each service, being a smaller Monolith, may evolve on its own. Most of the evolutions of Monolith are applicable. The most common examples include:
+● Scaled (Sharded) Service with a Load Balancer and Shared Database to support high load.
+● Layered Service to improve the code structure and decouple the deployment of parts of the service.
+● Cell (Service of Services) to involve multiple teams and technologies within a single subdomain.
+● Hexagonal Service to escape vendor lock-in.
+Evolutions of a Monolith that rely on Plugins
+The last group of evolutions which we will review does not really change the monolithic nature of the application. Instead, its goal is to improve the customizability of the monolith:
+● Vanilla Plugins are the most direct approach which relies on tailorable bits of logic. ● Hexagonal Architecture is a subtype of Plugins which is all about isolating the main
+code from any third-party components which it uses. ● Scripts is a kind of Microkernel – yet another subtype of Plugins – which gives users
+of the system full control over its behavior.
+Support plugins
+Patterns: Plugins. Goal: simplify the customization of the application’s behavior. Prerequisite: several aspects need to vary from customer to customer.
+
+
+Plugins create points of access to the system that allow engineers to collect data and govern select aspects of the system’s behavior without having to learn the system’s implementation.
+Pros: ● The system’s behavior can be modified by internal and external programmers who
+don’t know its internal details. ● Customized versions become much easier to release and support. Cons: ● Extensive changes in the code may be required to expose the tunable aspects of the
+system. ● Testability becomes poor because of the large number of possible variants. ● Performance is likely to degrade.
+Isolate dependencies with Hexagonal Architecture
+Patterns: Hexagonal Architecture (Plugins). Goal: isolate the business logic from its external dependencies. Prerequisite: there are third-party or frequently changing components in the system. The main business logic will communicate with any external component through an API or SPI defined in the terms of the business logic itself. This way it will not depend on anything at all, and any component will be replaceable with another implementation or a stub/mock. Pros: ● Vendor lock-in is ruled out. ● A component may be replaced through to the very end of the system’s life cycle. ● Stubs and mocks are supported for testing and local or early development. ● It is possible to provide multiple implementations of a component. Cons: ● Some extra effort is required to define and use the interfaces. ● There is performance degradation, mostly due to lost optimization opportunities.
+
+
+Add an Interpreter (support Scripts)
+Patterns: Scripts aka Interpreter (Microkernel (Plugins)). Goal: allow the system’s users to implement their own business logic. Prerequisite: the domain is representable in high-level terms. Interpreter lets the users develop high-level business logic from scratch by programming interactions of pre-defined building blocks, which are implemented in the core of the system. That provides unparalleled flexibility at the cost of degraded performance and design complexity. Pros: ● Perfect flexibility and customizability for every user. ● The high-level business logic is written in high-level terms, making it fast to develop
+and easy to grasp. Cons: ● Requires much effort to design correctly. ● There may be a heavy performance penalty if the API is overly fine-grained. ● Testability may be an issue.
+Evolutions of Shards that share data
+One issue peculiar to Shards is that of coordinating the instances deployed, especially if their data become coupled. The most direct solution is to let the instances operate a component that wraps the shared data:
+● If the whole dataset needs to be shared, it can be extracted into a Shared Repository layer.
+● If data collisions are tolerated, Space-Based Architecture promises low latency and dynamic scalability.
+● If a part of the system’s data becomes coupled, only that part can be moved to a Shared Repository, causing each instance to manage two data stores: private and shared.
+● Another option is to split out a service to own the coupled data and always deploy it as a single instance. The remaining parts of the system become coupled to that service, not to each other.
+
+
+Move all the data to a Shared Repository
+Patterns: Pool (Shards), Shared Database (Shared Repository), Load Balancer (Proxy), Layers.
+Goal: don’t struggle against the coupling of the shards, keep it simple and stupid. Prerequisite: the system is not under pressure for data size or latency (which can be addressed by the further evolutions). In case a shard needs to access data owned by any other shard, the prerequisite of the independence of shards starts to fall apart. Grab all the data of all the shards and push it into a Shared Database, if you can (there may be too much data or the database access may be too slow). As all the shards become identical, you’ll likely add a Load Balancer. Pros: ● You can choose one of the many specialized databases available. ● The stateless instances of the main application become dynamically scalable. ● Failure of a single instance affects a few users for a short time. ● Canary Release is supported. Cons: ● The database limits the system’s scalability and performance. ● The load balancer and shared database increase latency and are single points of
+failure. Further steps: ● Hexagonal Architecture will let you change your database in the future. ● Space-Based Architecture decreases latency by co-locating subsets of the data and
+the instances of your application. ● Polyglot Persistence uses multiple specialized databases, often discerning between
+commands and queries. That may greatly relieve the primary (write) database. ● CQRS goes even further by processing read and write requests with dedicated
+services.
+
+
+Use Space-Based Architecture
+Patterns: Space-Based Architecture (Mesh, Shared Repository), Shards, Layers. Goal: don’t struggle against the coupling between the shards, maintain high performance. Prerequisite: data collisions are acceptable. Space-Based Architecture is a Mesh of nodes which comprise the application and a cached subset of the system’s data. A node broadcasts any changes to its data to other nodes, and it may request any data that it needs from the other nodes. Collectively, the nodes of the mesh keep the entire system’s data cached in memory. Though Space-Based Architecture may provide several modes of action, including single write / multiple read replicas, it is most efficient when there is no write synchronization between its nodes, in which case data consistency is sacrificed for performance and scalability. Pros: ● Unlimited dynamic scalability. ● Off-the-shelf solutions are available. ● Failure of a single instance affects few users. Cons: ● Choose one: data collisions or mediocre performance. ● Low latency is supported only for datasets that fit in memory of a single node. ● High operational costs because the nodes exchange huge amounts of data. ● No support for analytical queries.
+Use a Shared Repository for the coupled subset of data
+Patterns: Shards, Private and Shared Databases (Polyglot Persistence), Shared Database (Shared Repository), Layers.
+Goal: solve the coupling between shards without losing performance. Prerequisite: the shards are coupled through a small subset of data.
+
+
+If a subset of the data is accessed by all the shards, that subset can be moved into a dedicated database, which is likely to be fast if only because it is small. Using a distributed database that keeps its data synchronized among all the shards may be even faster.
+This approach resembles Shared Kernel [DDD]. Pros: ● You can choose one of the many specialized databases available. Cons: ● The shared database increases latency and is the single point of failure.
+Split a service with the coupled data
+Patterns: Services, Shards. Goal: solve the coupling between the shards in an honorable way. Prerequisite: the part of the domain which causes coupling between the shards is weakly coupled to the remaining domain. If a part of the domain is too cohesive to be sharded, we can often extract it from the main application into a dedicated service. That way the main application remains sharded while the new service exists as a single instance. In rare cases there is a chance to re-shard the new service with a sharding key which is different from the one used for sharding the main application. This approach resembles Shared Kernel [DDD]. Pros: ● The main code should become a little bit simpler. ● The new service can be given to a new team. ● The new service may choose a database which best fits its needs. Cons: ● Now it’s hard to share data between the new service and the main application. ● Scenarios that use the new service are harder to debug. ● There is a moderate performance penalty for using the extra service.
+Evolutions of Shards that share logic
+Other cases are better solved by extracting the logic that manipulates multiple shards: ● Splitting a service (as discussed above) yields a component that represents both
+shared data and shared logic. ● Adding a Middleware lets the shards communicate with each other without keeping
+direct connections. It also may do housekeeping: error recovery, replication, and scaling. ● A Sharding Proxy hides the existence of the shards from clients.
+
+
+● An Orchestrator calls (or messages) multiple shards to serve a user request. That relieves the shards of the need to coordinate their states and actions by themselves.
+Add a Middleware
+Patterns: Shards, Middleware, Layers. Goal: simplify the communication between shards, their deployment, and recovery. Prerequisite: many shards need to exchange information, some may fail. A Middleware transports messages between shards, checks their health, and recovers ones which have crashed. It may manage data replication and deployment of software updates as well. Pros: ● The shards become simpler because they don’t need to track each other. ● Many good third-party implementations are readily available. Cons: ● Performance may degrade. ● The components of the middleware are new points of failure.
+Add a Sharding Proxy
+Patterns: Shards, Sharding Proxy (Proxy), Layers. Goal: simplify the code on the client side, hide your implementation from clients. Prerequisite: each client connects directly to the shard which owns their data.
+
+
+The client application may know the address of the shard which serves it and connect to it without intermediaries. That is the fastest means of communication, but it prevents you from changing the number of shards or other details of your implementation without updating all the clients, which may be unachievable. An intermediary may help.
+Pros: ● Your system becomes isolated from its clients. ● You can put generic aspects into the proxy instead of implementing them in the
+shards. ● Proxies are readily available. Cons: ● The extra network hop increases latency unless you deploy the sharding proxy as an
+Ambassador co-located with every client which, however, brings back the issue of client software updates. ● The sharding proxy is a single point of failure unless replicated.
+Move the integration logic into an Orchestrator
+Patterns: Shards, Orchestrator, Layers. Goal: isolate the shards and eliminate their awareness of each other. Prerequisite: the shards are coupled through their high-level logic. When a high-level scenario uses multiple shards (Scatter-Gather and MapReduce are the simplest examples), the way to follow is to extract all such scenarios into a dedicated stateless component. That makes the shards independent of each other. Pros: ● The shards don’t need to be aware of each other. ● The high-level logic can be written in a high-level language by a dedicated team. ● The high-level logic can be deployed independently. ● The main bulk of the code should become much simpler. Cons: ● Latency will increase. ● The orchestrator becomes a single point of failure which has a good chance to
+corrupt your data. Further steps: ● Shard or replicate the orchestrator to support higher load and to remain online if it
+fails. ● Persist the orchestrator (give it a dedicated database) to make sure that it does not
+leave half-committed transactions upon failure. ● Divide the orchestrator into Backends for Frontends or a SOA-style layer if you have
+multiple kinds of clients or workflows, respectively.
+
+
+Evolutions of Layers that make more layers
+Not all the layered architectures are equally layered. A Monolith with a Proxy or database has already stepped into the realm of Layers but is still far from reaping all of its benefits. It may continue its journey in a few ways that were earlier discussed for Monolith:
+● Employing a database (if you don’t use one) lets you rely on a thoroughly optimized state-of-the-art subsystem for data processing and storage.
+● Proxies are similarly reusable generic components to be added at will. ● Implementing an Orchestrator on top of your system may improve the programming
+experience and runtime performance for your clients.
+It is also common to: ● Segregate the business logic into two layers.
+Split the business logic into two layers
+Patterns: Layers. Goal: let parts of the business logic vary in their qualities, improve the structure of the code. Prerequisite: the high-level and low-level parts of the business logic are loosely coupled. It is often possible to split a backend into integration (orchestration) and domain layers. That allows for one team to specialize in customer use cases while the other one delves deep into the domain knowledge and infrastructure.
+
+
+Pros: ● You get an extra development team. ● The high-level use cases may be deployed separately from business rules. ● The layers may diverge in technologies and styles. ● The code may become less complex. Cons: ● There is a small performance penalty. ● In-depth debugging becomes harder.
+Evolutions of Layers that help large projects
+The main drawback (and benefit) of Layers is that much or all of the business logic is kept together in one or two components. That allows for easy debugging and fast development in the initial stages of the project but slows down and complicates work as the project grows in size. The only way for a growing project to continue evolving at a reasonable speed is to subdivide its business logic into several smaller, thus less complex, components that match subdomains (bounded contexts [DDD]). There are several options for such a change with their applicability depending on the domain:
+● In a Sandwich the middle layer with the bulk of business logic is divided into Services, leaving the upper orchestrator and lower database layers intact for possible future evolutions.
+● Sometimes the business logic can be represented as a set of directed graphs which is known as Event-Driven Architecture.
+● If you are lucky, your domain is naturally a Top-Down Hierarchy.
+Divide the domain layer into Services
+Patterns: Sandwich (Layers, Services, Shared Database (Shared Repository), Orchestrator).
+Goal: make the code simpler and let several teams work on the project efficiently. Prerequisite: the low-level business logic comprises loosely coupled subdomains. It is very common for a system’s domain to comprise weakly interacting bounded contexts [DDD]. They are integrated through high-level use cases and/or relations in data. For such a system it is relatively easy to subdivide the domain logic into Services while leaving the integration and data layers shared, yielding a Sandwich. Pros: ● You get multiple specialized development teams. ● The largest and most complex piece of code is split into several smaller components. ● There is more flexibility with deployment and scaling.
+
+
+Cons: ● Future changes in the overall structure of the domain will be harder to implement. ● System-wide use cases become somewhat harder to debug as they span over many
+components. ● Performance will degrade as soon as the services and their orchestrator become
+distributed. Further steps: ● Continue by subdividing the orchestrator and database, turning the system into
+Orchestrated Three-Layered Services. ● Divide the orchestrator (by type of client) into Backends for Frontends. ● Use multiple databases (Polyglot Persistence). ● Scale well with Space-Based Architecture.
+Build an Event-Driven Architecture over a Shared Database
+Patterns: Event-Driven Architecture (Pipeline (Services)), Shared Database (Shared Repository).
+Goal: untangle the code, support multiple teams, and improve scalability. Prerequisite: the use cases are trivial sequences of loosely coupled, coarse-grained steps. If your system features well-defined and simple workflows for processing every kind of input request, then it can be divided into several subdomain services, each hosting a few related steps of multiple use cases. Each service subscribes to inputs from other services and/or system’s clients and publishes output events. Pros: ● The code is divided into much smaller (and simpler) segments. ● It is easy to add new steps or use cases as this structure is quite flexible. ● You open a way to having several almost independent teams, one per service. ● You can achieve flexible deployment and scaling as the services are stateless, but
+you need to add a Middleware for that. ● This architecture naturally supports event replay as the means of reproducing bugs
+or testing / benchmarking individual components. ● There is no need for explicit scheduling or thread synchronization. Cons: ● The system as a whole is hard to debug. ● You will have to live with high latency. ● You may end up with too many components which are interconnected in too many
+ways.
+
+
+Further steps: ● Add a Middleware that supports scaling and failure recovery. ● Split the shared database by subdomain, yielding Choreographed Two-Layered
+Services. ● Scale with Space-Based Architecture. ● Extract the logic of use cases into an Orchestrator.
+Build a Top-Down Hierarchy
+Patterns: Top-Down Hierarchy (Hierarchy). Goal: untangle the code, support multiple teams, and achieve fine-grained scalability. Prerequisite: the domain is hierarchical. Splitting the lower layers into independent components with identical interfaces simplifies the managing code and allows the managed components to be deployed, developed, and run independently of each other. Ideally, the mid-layer components should participate in decision-making so that the uppermost component is kept relatively simple. Pros: ● Hierarchy is easy to develop and support with multiple teams. ● Individual components are straightforward to add, modify, or replace. ● The components scale, deploy, and run independently. ● The system is quite fault tolerant. Cons: ● It takes time and skill to figure out good interfaces. ● There are many components to administer. ● Latency is suboptimal for system-wide use cases.
+Evolutions of Layers to improve performance
+There are several ways to improve the performance of a layered system. One we have already discussed for Shards:
+● Space-Based Architecture co-locates the data store and business logic and scales both dynamically.
+
+
+Others are new and thus deserve more attention: ● Merging several layers improves latency by eliminating the communication overhead. ● Scaling some of the layers may improve throughput but degrade latency. ● Polyglot Persistence is the name for using multiple specialized data stores.
+Merge several layers
+Patterns: Layers or Monolith. Goal: improve performance. Prerequisite: the layers share programming language, hardware setup, and qualities. If your system’s development is finished (no changes are expected) and you really need that extra 5% performance improvement, then you can try merging everything back into a Monolith or a Three-Tier system (frontend, backend, database). Pros: ● Enables aggressive performance optimizations. ● The system may become easier to debug. Cons: ● The code is frozen – it will be much harder to evolve. ● Your teams lose the ability to work independently. Further steps: ● Shard the entire system.
+Scale individual layers
+Patterns: Layers, Shards, often Load Balancer (Proxy). Goal: scale the system. Prerequisite: some layers are stateless or limited to the data of a single client. Multiple instances or layers can be created, with their number and deployment varying from layer to layer. That may work seamlessly if each instance of the layer which receives an
+
+
+event which can start a use case knows the instance of the next layer to communicate to. Otherwise you will need a Load Balancer.
+Pros: ● Flexible scalability. ● Better fault tolerance. ● Co-deployment with clients is possible. Cons: ● More complex operations (more parts to keep an eye on). Further steps: ● Space-Based Architecture scales the data layer. ● Polyglot Persistence improves performance of the data layer.
+Use multiple databases
+Patterns: Layers, Polyglot Persistence. Goal: optimize performance of data processing. Prerequisite: there are isolated use cases for or subsets of the data. If you have separated commands (write requests) from queries (read requests), you can serve the queries with read-only replicas of the database while the main database is reserved for the commands. If your types of data or data processing algorithms vary, you may deploy several specialized databases, each matching some of your needs. That lets you achieve the best performance in a wide range of cases. Pros: ● The best performance for all the use cases. ● Specialized data processing algorithms out of the box. ● Replication may help with error recovery. Cons: ● Someone will need to learn and administer all those databases. ● Keeping the databases consistent takes effort and the replication delay may
+negatively affect the UX. Further steps: ● Serve the read and write requests with different backends in accordance with
+Command-Query Responsibility Segregation (CQRS). ● Separate the backend into services which match the already separated databases.
+
+
+Evolutions of Layers to gain flexibility
+The last group of evolutions to consider is about making the system more adaptable. We have already discussed the following evolutions for Monolith:
+● The behavior of the system may be modified through Plugins. ● Hexagonal Architecture protects the business logic from dependencies on libraries
+and data stores. ● Scripts allow for customization of the system’s logic on a per client basis.
+There is also a new evolution that modifies the upper (orchestration) layer: ● The orchestration layer may be split into Backends for Frontends to match the needs
+of several kinds of clients.
+Divide the orchestration layer into Backends for Frontends
+Patterns: Layers, Backends for Frontends aka BFFs. Goal: let each kind of client get a dedicated development team. Prerequisite: no high-level logic is shared between client types. It is possible that your system has different kinds of users, e.g. buyers, sellers, and admins; or web and mobile applications. It may be easier to support a separate integration
+
+
+module for each kind of client than to keep all the unrelated code together in a single integration layer.
+Pros: ● Each kind of client gets a dedicated team which may choose best fitting technologies. ● You get rid of the single large codebase of the integration layer. Cons: ● There is no good way to share code between the BFFs (in the naive implementation). ● There are new components to administer. Further steps: ● Evolve the BFFs through adding a shared layer or Sidecars for the common
+functionality.
+Evolutions of Services that restructure services
+Services work well when each service matches a subdomain and is developed by a dedicated team. If those premises change, you’ll need to restructure the system:
+● A new feature request may emerge outside of any of the existing subdomains, creating a new service.
+● A service may grow too large to be developed by a single team, calling for division. ● Two services may become so strongly coupled that they fare better when merged
+together. ● The entire system may need to be glued back into a Monolith if the domain
+knowledge changes or interservice communication strongly degrades performance. ● Alternatively, coupled services may be clustered into co-deployed Cells to reduce
+operational complexity.
+Add or split a service
+Patterns: Services. Goal: get one more team to work on the project, decrease the size of an existing service. Prerequisite: there is a loosely coupled (new or existing) subdomain that does not have a dedicated service (yet). If you need to add a new functionality that does not naturally fit into one of the existing services, you may create a new service and, maybe, get a new team for it. If one of your services has grown too large, you should look for a way to subdivide it (likely through a Sandwich stage with a shared orchestrator and database) to decrease the size and, correspondingly, complexity of its code and get multiple teams to work on the resulting (sub)services. However, that makes sense only if the old service is not highly cohesive – otherwise the resulting subsystem may be more complex than the original service.
+
+
+Pros: ● You get an extra development team. ● The complexity of the code decreases (splitting an existing service) or does not
+increase (adding a new one). ● The new service is independently scalable. Cons: ● You add to the operations complexity by creating a new system component and
+several inter-component dependencies. ● There is a new point of failure, which means that bugs and outages become more
+likely. ● Performance (or at least the latency and cost efficiency) of the system will deteriorate
+because interservice communication is slow. ● You may have a hard time debugging use cases that involve both the old and new
+service.
+Merge services
+Patterns: Services, Monolith or Layers. Goal: accept the coupling of subdomains and improve performance. Prerequisite: the services use compatible technologies. If you see that several services communicate with each other almost as intensely as they call their internal methods, then they probably belong together. If your use cases have too high a latency or you pay too much for CPU and traffic, the issue may originate with the interservice communication, and merging the services should help. No services, no headache. Alternatively, as the domain knowledge changes [DDD], you may have to merge much of the code together only to subdivide it later along the updated subdomain boundaries. Which means that you face lots of work for no reason. Pros: ● Improved performance. ● It becomes easy for parts of the merged code to access each other and share data. ● The new merged service or Monolith is easier to debug than the original Services. Cons: ● The development teams become even more interdependent. ● There is no good way to vary qualities by subdomain. ● You lose granular scalability by subdomain. ● The merged codebase may be too large for comfortable development. ● If anything fails, everything fails.
+
+
+Cluster services
+Patterns: Cell (Hexagonal Architecture, Services). Goal: reduce operational complexity, decouple subdomains, and improve performance. Prerequisite: there are distinct subdomains. When there are too many services, none sees the big picture: which components are involved in a use case and why the system works the way it does. Moreover, managing tens to hundreds of different services with their databases is hard and error-prone. Therefore, cluster the services which share a subdomain into a co-deployed cohesive Cell. Pros: ● Managing ten cells is much easier than managing a hundred services. ● More clear and independent subdomains as their interdependencies become explicit. ● Lower traffic because the closely communicating services are now co-located. ● Lower data storage requirements as the contents of the cell may share a database. ● No boilerplate code for versioning or data views inside the cell. Cons: ● The development teams that work on services that belong to a single Cell need to
+synchronize their actions. ● A Cell is usually scaled as a whole. Further steps: ● Complete the cell encapsulation through the use of Adapters and Ambassador
+Plugins. ● Transform any strongly coupled Cells into Sandwiches.
+Evolutions of Services that add layers
+The most common modifications to a system of Services involve supplementary system-wide layers which compensate for the inability of the services to share anything among themselves:
+● A Middleware knows of all the deployed service instances. It mediates communication between them and may manage their scaling and failure recovery.
+● The sidecars of a Service Mesh make a virtual layer of shared libraries for the microservices it hosts.
+● A Shared Database simplifies the initial phases of development and provides data consistency and interservice communication.
+● Proxies stand between the system and its clients and take care of shared aspects that otherwise would need to be implemented by every service.
+● An Orchestrator is the single place for the high-level logic of every use case. ● Transforming Services into a Sandwich greatly simplifies their integration.
+
+
+Add a Middleware
+Patterns: Middleware, Services. Goal: take care of scaling, recovery, and interservice communication without programming it. Prerequisite: communication between the services is uniform. Distributed systems may fail in a zillion ways. You want to ruminate neither on that nor on heisenbugs. And you probably want to have a framework for scaling the services and restarting them after failure. Get a third-party Middleware! Let your programmers write the business logic, not infrastructure. Pros: ● You don't invest your time in infrastructure. ● Scaling and error recovery are made easy. Cons: ● There may be a performance penalty which becomes worse for uncommon patterns
+of communication. ● The middleware may become a single point of failure. Further steps: ● Use a Service Mesh for dynamic scaling and as a way to implement shared aspects.
+Use a Service Mesh
+Patterns: Service Mesh (Mesh, Middleware), Sidecar (Proxy), Services. Goal: support dynamic scaling and interservice communication out of the box; share libraries among the services. Prerequisite: service instances are mostly stateless. The Microservices architecture boasts dynamic scaling under load thanks to its Mesh-based Middleware. It also allows for the services to share libraries via their sidecars – additional containers co-located with each service instance – to avoid duplication of generic code among the services.
+
+
+Pros: ● Dynamic scaling and error recovery. ● Available out of the box. ● Provides a way to implement shared aspects (cross-cutting concerns) once and use
+the resulting libraries in every service. Cons: ● Performance degrades because of the complex distributed infrastructure. ● You may suffer vendor lock-in.
+Use a Shared Repository
+Patterns: Shared Repository, Services. Goal: let the services share data, don’t invest in operating multiple databases. Prerequisite: the services use a uniform approach to persisting their data. You don’t really need every service to have a private database. A shared one is enough in many cases. Pros: ● It is easy for the services to share and synchronize data. ● Lower operational complexity. ● No data duplication. Cons: ● All the services depend on the database schema which becomes hard to alter. ● The single database will limit performance of the system. ● It may also become a single point of failure. Further steps: ● Space-Based Architecture scales the data layer but it is a simple key-value store. ● Polyglot Persistence is about having multiple specialized data stores.
+
+
+Add a Proxy
+Patterns: Proxy, Services. Goal: use a standard infrastructure component on behalf of your entire system. Prerequisite: the system serves its clients in a uniform way. Putting a generic component between the system and its clients helps the programmers concentrate on business logic rather than protocols, infrastructure, or even security. Pros: ● You get a choice of generic functionality without investing development time. ● It is an additional layer that isolates your system from both its clients and attackers. Cons: ● There is a latency penalty caused by the extra network hop. ● Each proxy may be a single point of failure, or at least needs some admin oversight. Further steps: ● You can always add another kind of Proxy. ● If there are multiple clients that differ in their protocols, you can employ a stack of
+Proxies per client, resulting in Backends for Frontends.
+Use an Orchestrator
+Patterns: Orchestrator, Services. Goal: have the high-level logic of use cases distilled as intelligible code. Prerequisite: the use cases comprise sequences of high-level steps (which is very likely to be true for a system of subdomain services). When a use case jumps over several services in a dance of choreography, there is no easy way to understand it as there is no single place to see it in the code. It may be even worse with Pipelined systems where the use cases are embodied in the structure of event channels between the components.
+
+
+Extract the high-level business logic from the choreographed services or their interconnections and put it into a dedicated component.
+Pros: ● You are not limited in the number and complexity of use cases anymore. ● The global use cases become much easier to debug. ● You have a new team dedicated to the interaction with customers, freeing the other
+teams to study their parts of the domain or work on code improvements. ● Many changes in the high-level logic can be implemented and deployed without
+touching the main services. ● The extra layer decouples the main services from the system’s clients and from each
+other. Cons: ● There is a performance penalty because the number of messages per use case
+doubles. ● The orchestrator may become a single point of failure. ● Some flexibility is lost as the orchestrator couples the services’ qualities. Further steps: ● If there are several clients that strongly vary in workflows, you can apply Backends
+for Frontends with an Orchestrator per client. ● If the orchestrator grows too large, it can be divided into layers, services, or both; the
+latter option resulting in a Top-Down Hierarchy. ● The orchestrator can be scaled and can have its own database.
+Make a Sandwich
+Patterns: Sandwich (Layers, Services, Shared Database (Shared Repository), Orchestrator).
+Goal: simplify the integration of tightly coupled services. Prerequisite: the services use compatible technologies in their application and data layers. Tightly coupled services waste a lot of programming effort and performance on boilerplate communication and data transfer. At the same time, their domain logic remains fairly independent, making full merge into a Monolith impractical. Try merging only the use cases and persistence while leaving the domain layer subdivided. Pros: ● Use cases become much easier to debug. ● No boilerplate code for communication between the services. ● No data duplication or data transfer among the services. ● You have a new team dedicated to use cases and interaction with the customers.
+
+
+● Many changes in use cases can be implemented and deployed without touching the domain logic.
+Cons: ● The services are coupled in their properties. ● There are now single points of failure that leave the system totally inoperational. ● The shared database limits the system’s performance. Further steps: ● Space-Based Architecture scales the data layer.
+Evolutions of a Pipeline
+Pipeline inherits its set of evolutions from Services. Components can be added, split in two, merged or replaced. Many systems employ a Middleware (pub/sub or pipeline framework), Shared Repository (which may be a database or file system), or Proxies.
+There are a couple of Pipeline-specific evolutions: ● The first service of the pipeline can be promoted to Front Controller which tracks
+status updates for every request it handles. ● Adding an Orchestrator turns a Pipeline into Services. As the high-level business
+logic moves to the orchestration layer, the services don’t need to interact directly anymore, the interservice communication channels disappear, and the system turns into ordinary Orchestrated Services.
+Promote a service to Front Controller
+Patterns: Front Controller (Polyglot Persistence, Orchestrator), Pipeline (Services). Goal: allow for clients to query the state of their requests. Prerequisite: request processing steps are slow (may depend on human action). If the request processing steps require heavy calculations or manual action, then clients may want to query the status of their requests, and analysts may want to see bottlenecks in the pipeline. Let the first service in the pipeline track the state of all the running requests by subscribing to status notifications from other services. Pros: ● The state of each running request is readily available. Cons: ● The first service in the pipeline becomes more complex and starts depending on
+every other service. Further steps: ● The front controller may be further promoted to Orchestrator if there is a need to
+support many complex scenarios.
+
+
+Add an Orchestrator
+Patterns: Orchestrator, Services. Goal: support many use cases. Prerequisite: performance degradation is acceptable. When a choreographed system is gradually extended with more and more use cases, it is very likely to fall into integration hell where nobody understands how its components interrelate. Extract the workflow logic into a dedicated service. Pros: ● New use cases are easy to add. ● Complex scenarios are supported. ● Error handling becomes trivial. ● The services don’t depend on each other. ● There is a single client-facing team, other teams are not under pressure from the
+business. ● It is easier to run actions in parallel. ● Global scenarios become debuggable. ● The services don’t need to be redeployed when the high-level logic changes. Cons: ● The number of messages in the system doubles, thus its performance may degrade. ● The orchestrator may become a development and performance bottleneck, or a
+single point of failure. Further steps: ● If there are several clients that strongly vary in their workflows, you can apply
+Backends for Frontends with an Orchestrator per client. ● If the orchestrator grows too large, it can be divided into layers, services, or both,
+with the latter option resulting in a Top-Down Hierarchy. ● The orchestrator can be scaled and can have its own database.
+Evolutions of a Middleware
+A Middleware is unlikely to be removed (though it still may be replaced) once it is built into a system. There are few evolutions as a Middleware is a third-party product and is unlikely to be messed with:
+● If the middleware in use does not fit the preferred mode of communication between some of your services, there is an option to deploy a second specialized Middleware.
+● If several existing systems need to be merged, that is accomplished by adding yet another layer of Middleware, resulting in a Bottom-Up Hierarchy (Bus of Buses).
+
+
+Add a secondary Middleware
+Patterns: Middleware. Goal: support specialized communication between scaled services. Prerequisite: the system relies on a Middleware for scaling. If the current middleware is too generic for the system’s needs, you can add another one for specialized communication. The new middleware does not manage the instances of the services. Pros: ● Supports specialized communication with no need to write code for tracking the
+instances of services. Cons: ● You still need to notify the new middleware when an instance of a service is created
+or dies. ● There is an extra component to administer.
+Merge two systems by building a Bottom-Up Hierarchy
+Patterns: Bottom-up Hierarchy (Hierarchy, Middleware). Goal: integrate two systems without a heavy refactoring. Prerequisite: both systems use Middlewares. If we cannot change the way each subsystem’s services use its middleware, we should add a new Middleware to connect the existing middlewares. Pros: ● No need to touch anything in the existing services. Cons: ● Performance suffers from the double conversion between protocols. ● There is a new component to fail (miserably).
+
+
+Evolutions of a Shared Repository
+Once a database appears, it is unlikely to go away. I see the following evolutions to improve performance of the data layer:
+● Shard the database. ● Use Space-Based Architecture for dynamic scalability. ● Divide the data into a private database per service. ● Deploy specialized databases (Polyglot Persistence).
+Shard the database
+Patterns: Sharding (Shards), Shared Repository, maybe Sharding Proxy. Goal: increase capacity and performance of the database. Prerequisite: the data is shardable (consists of independent records). If your database is overloaded and the data which it contains describes independent entities (users, companies, or sales) you can deploy multiple instances of the database with subsets of the data distributed among them. You will need to deploy a Sharding Proxy or the services will have to find out which database shard to access by themselves, likely through hashing the record’s primary key [DDIA] or with the help of an Ambassador. There is also a good chance that several smaller tables will have to be replicated to all the shards or moved to a dedicated Shared Database (resulting in Polyglot Persistence). Modern distributed databases support sharding out of the box, but an overgrown table may still impact the performance of the database. Pros: ● Unlimited scalability. ● You don’t need to change your database vendor. ● Failure of a single database instance affects few users. Cons: ● You will need to manage many instances of the database. ● The application or a custom script may have to synchronize shared tables among the
+instances. ● There is no way to do joins or run aggregate functions (such as sum or count) over
+multiple shards – all that logic moves to the services that use the database. Further steps: ● Replicate each shard to improve fault tolerance and, possibly, read throughput. ● Polyglot Persistence or CQRS describe pre-calculating aggregates into another
+analytical database (Reporting Database). ● Space-Based Architecture may be cheaper as it scales dynamically. However, in its
+default and highly performant configuration it is prone to write collisions.
+
+
+Use Space-Based Architecture
+Patterns: Space-Based Architecture (Mesh, Shared Repository). Goal: dynamically scale throughput of the database. Prerequisite: data collisions are acceptable. Space-Based Architecture (SBA) duplicates the contents of a persistent database to a distributed in-memory cache co-located with the services managed by the SBA’s middleware. That makes most data access operations very fast unless one needs to avoid write collisions. The mesh middleware autoscales both the services and the associated data cache under load, granting nearly perfect scalability. However, this architecture is costly because of the amount of traffic and CPU time spent on replicating the data between the mesh nodes. Pros: ● Nearly unlimited dynamic scalability. ● Off-the-shelf solutions are available. ● Very high fault tolerance. Cons: ● Choose one: data collisions or mediocre performance. ● Low latency is guaranteed only when the entire dataset fits in the memory of a node. ● High operational cost because the nodes will send each other lots of data. ● No support for analytical queries.
+Move the data to private databases of services
+Patterns: Services, Layers. Goal: decouple the services, remove the performance bottleneck (Shared Database). Prerequisite: the domain data is weakly coupled. If the data clearly follows subdomains, it may be possible to subdivide it accordingly. The services will become choreographed (or orchestrated if they have an integration layer) instead of communicating through the shared data.
+
+
+Pros: ● The services become independent in their persistence and data processing
+technologies. ● Performance of the data layer, which tends to limit the scalability of the system, will
+likely improve thanks to the use of smaller specialized databases. Cons: ● The communication between the services and the synchronization of their data
+becomes a major issue. ● Joins of the data from different subdomains will not be available. ● Costs are likely to increase because of data transfer and duplication between the
+services. ● You will have to administrate multiple databases. Further steps: ● CQRS Views or a Query Service help a service access and join data that belongs to
+other services.
+Deploy specialized databases
+Patterns: Polyglot Persistence. Goal: improve performance and maybe fault tolerance of the data layer. Prerequisite: there are diverse data types or patterns of data access. It is very likely that you can either use specialized databases for various data types or deploy read-only replicas of your data for queries. Pros: ● You can choose one of the many specialized databases available on the market. ● There is a good chance to significantly improve performance. ● Replication improves fault tolerance of your data layer. Cons: ● It may take effort to learn the new technologies and use them efficiently. ● Someone needs to see to the new database(s). ● You’ll likely need to work around replication lag [MP].
+Evolutions of a Proxy
+It usually makes little sense to get rid of a Proxy once it is integrated into the system. Its only real drawback is a slight increase in latency for user requests which may be helped through creation of bypass channels between the clients and a service which needs low latency. The other drawback of the pattern, namely the proxy’s being a single point of failure, is countered by deploying multiple instances of the proxy.
+As Proxies are usually third-party products, there is very little we can change about them: ● We can add another kind of a Proxy on top of the existing one.
+
+
+● We can use a stack of Proxies per client, making Backends for Frontends.
+Add another Proxy
+Patterns: Proxy, Layers. Goal: avoid implementing generic functionality. Prerequisite: you don't have this kind of Proxy yet. A system is not limited to a single kind of Proxies. As a Proxy represents your system without changing its function, proxies are transparent, thus they are stackable. It often makes sense to co-locate software Proxies or use a multifunctional Proxy to reduce the number of network hops between the clients and the system. However, in a highly loaded system proxies may be resource-hungry, thus in some cases colocation strikes back. Pros: ● You get another aspect of your system implemented for you. Cons: ● Latency degrades. ● More work for admins. ● Another point of possible failure.
+Deploy a Proxy per client type
+Patterns: Proxy, Backends for Frontends. Goal: let the aspects of communication vary among kinds of clients. Prerequisite: your system serves several kinds of clients. If you have internal and external clients, or admins and users, you may want to vary the setup of Proxies for each kind of client, sometimes to the extent of physically separating
+
+
+network communication paths, so that each kind of client is treated according to its bandwidth, priority, and permissions.
+Pros: ● It is easy to set up various aspects of communication for a group of clients. Cons: ● More work for admins as the proxies are duplicated.
+Evolutions of an Orchestrator
+Employing an Orchestrator has two pitfalls: ● The system becomes slower because too much communication is involved. ● A single Orchestrator may be found to be too large and rigid.
+There is one way to counter the first point and more ways to solve the second one: ● Subdivide the orchestrator by the system’s subdomains, forming Layered Services
+and minimizing network communication. ● Subdivide the orchestrator by the type of client, forming Backends for Frontends. ● Add another layer of orchestration. ● Build a Top-Down Hierarchy.
+Subdivide to form Layered Services
+Patterns: Orchestrated Three-Layered Services (Layered Services (Services, Layers)). Goal: simplify the orchestrator, let the service teams own orchestration, decouple forces for the services, and improve performance. Prerequisite: the high-level (orchestration) logic is weakly coupled between the subdomains. If the orchestration logic mostly follows the subdomains, it may be possible to partition it accordingly. Each service gets a part of the orchestrator that mostly deals with its subdomain but may call other services when needed. As a result, each service orchestrates every other service. Still, a large part of orchestration becomes internal to each service, meaning that fewer calls over the network are involved. Pros: ● You subdivide the large orchestrator codebase. ● Performance is improved. ● The services become more independent in their quality attributes.
+
+
+Cons: ● You lose the client-facing orchestration team – now each service’s team will need to
+face its clients. ● Service teams become interdependent (while having equal rights), which may result
+in slow development and suboptimal decisions. ● There is no way to share code between different use cases or even take a look at all
+of the scenarios at once. Further steps: ● CQRS Views or a Query Service help a service access and join data that belongs to
+other services, further reducing the need for interservice communication.
+Subdivide to form Backends for Frontends
+Patterns: Backends for Frontends, Orchestrator. Goal: simplify the orchestrator, employ a team per client type, and decouple the quality attributes for clients. Prerequisite: clients vary in workflows and forces. When use cases for clients vary, it makes sense for each kind of client to have a dedicated Orchestrator. Pros: ● The smaller orchestrators are independent in qualities, technologies, and teams. ● The smaller orchestrators are … well, smaller. Cons: ● There is no good way to share code between the orchestrators. ● There are more system components. Further steps: ● You may want to add client-specific Proxies and, maybe, co-locate them with the
+orchestrators to avoid the extra network hop. ● Adding another shared Orchestrator below the ones dedicated to clients creates a
+place for sharing functionality among the orchestrators. ● If you are running Microservices over a Service Mesh, Sidecars may help to share
+generic code.
+
+
+Add a layer of orchestration
+Patterns: Orchestrator, Layers. Goal: implement simple use cases quickly, while still supporting complex ones. Prerequisite: use cases vary in their complexity. You may use two or three orchestration frameworks (engines) which differ in complexity. A simple declarative tool may be enough for the majority of user requests, and falling back to the custom-tailored code would be needed in rare complex cases. Pros: ● Simple scenarios are easy to write. ● You retain good flexibility with hand-written code when it is needed. Cons: ● Requires learning multiple technologies. ● More components mean more failures and more administration. ● Performance of complex requests may suffer from more indirection. Further steps: ● Subdivide one or more of the resulting orchestration layers to form Layered Services,
+Backends for Frontends, Hierarchy, or Cell-Based Architecture.
+Form a Hierarchy
+Patterns: Top-Down Hierarchy (Hierarchy). Goal: simplify the orchestrator and, if possible, the services. Prerequisite: the domain is hierarchical. If an Orchestrator becomes too complex, some domains (e.g. IIoT or telecom) encourage the use of a tree of Orchestrators. The most generic functionality is processed by its root and each additional layer takes care of one aspect of the domain.
+
+
+Pros: ● Multiple specialized teams and technologies. ● Small codebase per team. ● Reasonable testability. ● Some decoupling of quality attributes. Cons: ● Hard to debug. ● Poor latency in global scenarios unless several layers of the hierarchy are
+co-located.
+Evolutions of a Sandwich
+Unique evolutions of a Sandwich involve the system’s domain logic or its topology: ● The domain-level services are independent enough to be easily added or removed. ● In most cases they share technologies, allowing for splitting or merging of the
+services. ● If the services are found to be strongly coupled, they can be merged into a monolithic
+layer, likely to be subdivided in a better way later on. ● Alternatively, the subdomains can be further decoupled.
+Add or remove a domain-level service
+Patterns: Sandwich. Goal: maintain effective development. Prerequisite: a new subdomain emerges or an old one becomes obsolete. Though the Sandwich architecture allows for subdomains to be pretty independent in their logic, you should update your system’s high-level structure whenever there are drastic changes in the domain knowledge or functional requirements. Creation or deletion of a component often means forming or disbanding a team (see Inverse Conway Maneuver). Pros: ● The system’s architecture remains clear as it follows the domain knowledge. ● The development teams remain narrowly specialized, thus effective. ● Dead domain-level code is easily identified and removed. Cons: ● You may need to update your database schema. ● A newly established team takes time to learn its area of responsibility, while
+disbanding an old team disrupts almost everyone on the project.
+
+
+Split or merge domain-level services
+Patterns: Sandwich. Goal: maintain effective development. Prerequisite: the business requirements gradually diverge from your original vision. Ideally, each service should be kept cohesive, while the services should be decoupled from each other. However, business likes to mess up your plans. If you ignore the results, your teams will be slowed down by mutual dependencies or become overburdened by the size of the components which they maintain. Therefore, restructure both the system and teams once the divergence between the domain knowledge and system’s architecture starts to negatively impact development.
+If an architecture is misaligned with the domain which it models, some components implement functions which don’t properly belong to them, while others need a lot of help from their neighbors. Many unnecessary dependencies emerge between components and that both increases complexity (you cannot develop a component without knowing other components) and slows down the system (calls between components tend to be inefficient).
+Pros: ● The system’s architecture is realigned with the domain knowledge. ● The system components remain internally cohesive and decoupled from each other. ● The development teams stay narrowly specialized, thus effective. Cons: ● You will have to update the database schema and integration logic (use cases). ● Splitting or merging teams disrupts them.
+Merge all the domain-level services together
+Patterns: Layers. Goal: improve the system performance and, possibly, development efficiency. Prerequisite: the project is small but found to be strongly coupled. Often the project grows in an unexpected manner. If you see that the domain-level services interact intensely, that likely means that you chose a wrong architecture. Revert to
+
+
+Layers to remove the artificial interfaces. You may also consider merging the domain-level teams if there are not too many people in them.
+Pros: ● Less indirection and boilerplate code. ● Improved performance which can be further optimized. Cons: ● Now all the teams face higher system complexity. ● The teams will share the codebase which means a high level of interdependency.
+Subdivide both shared layers
+Patterns: Three-Layered Services (Layered Services). Goal: fine-grained scalability, database performance optimization, and limited fault tolerance. Prerequisite: the subdomains are loosely coupled in both use cases and data. It is natural to divide a Sandwich into Services, but only if your domain is not data-centric (built around a Shared Repository) and your use cases are not too complex (requiring an Orchestrator). Pros: ● Independent scaling and deployment of the services. ● Database technologies can be chosen on a per service basis. ● Simpler application and database components. ● Limited fault tolerance – if one of the services fails, others may still respond to clients. Cons: ● Complex use cases are hard to implement or debug. ● Poor latency for use cases that involve multiple subdomains. ● Any coupling in the data impairs performance and increases costs. ● Now you’ll have much more work for your DevOps.
+
+
+Appendix F. Format of a metapattern.
+The descriptions of most metapatterns follow the same format:
+Diagram
+The structural diagram (in abstractness-subdomain-sharding coordinates) of a typical application of the metapattern. Please note that in practice the number and types of components and their interactions may vary:
+● Even though most diagrams show 3 layers or services, there are many 2-layered or 4-layered systems, while the number of services may often be greater than 10.
+● Extension metapatterns add a layer (or a layer of services) to an existing system, which is shown as Services, but may instead comprise Shards, Layers, or even a Monolith.
+● Subtypes of Hierarchy or Mesh differ in their topologies. Only one is shown. ● Components of metapatterns may communicate in various ways that include
+in-process calls, RPC, asynchronous messaging, or streams. Only one of them is shown. Optional communication pathways may appear as dashed arrows.
+Most diagrams feature the following colors: ● Use cases (aka integration, orchestration, workflow or application logic) are shown in
+green. Those are high-level scenarios executed by user actions or signals from hardware which keep the system acting as a whole. Use cases are what your software does. ● Domain logic (business rules), shown in blue, is the set of algorithms that models the real-world system which your software describes. It is how your system solves its tasks. ● Generic code is white. It stands for tools and libraries unrelated to your business. Examples include communication protocols, data compression, and common maths. ● Data is gray. It includes business-critical in-memory state (e.g. user’s session) and persistent storage (in a database or files). Use cases and domain logic comprise business logic [PEAA] – the code that makes your software different from whatever else is available on the market. It is this part of the system which your customers pay for, and it usually is much larger than the other parts, which makes business logic the primary focus of development. In choreographed systems use cases are defined by the web of communication channels instead of the code inside the system’s components. That is represented by green arrows and the overall lack of green areas on the diagrams of system components.
+Abstract
+Motto and the design goal. Known as: the list of aliases for the general metapattern. Structure: a short description of the structure of the metapattern. Type: system topology, extension component, or implementation. ● A system topology (Layers, Services and few others derived from them) makes the
+backbone of any system.
+
+
+● An extension component is an addition to a system topology which modifies its properties.
+● An implementation shows the internal structure of a component, usually hidden from its clients.
+A short table of benefits and drawbacks. References: select articles and books that describe the topic.
+After that, there follow two or three paragraphs of facts and ideas about the metapattern.
+Performance
+This section discusses the performance of the subject metapattern in scenarios of various scope: simple requests or events that relate to a single subsystem are usually processed much faster than those that touch multiple components.
+There are two kinds of performance: latency and throughput. Low latency is possible only if few components are involved because inter-component communication, especially in distributed systems, increases latency. Contrariwise, throughput depends on the number of components that work in parallel, thus it scales together with the system.
+This section may also discuss optimization techniques that apply to the metapattern.
+Dependencies
+Some components of the metapattern depend on other components. If a component changes, everything that depends on it may need to be re-tested with the updated version. If a component’s interface changes, all the components that depend on it must be updated. Therefore, components that evolve quickly should depend on others, not the other way around.
+Some patterns, such as Hexagonal Architecture, use Adapters to break dependencies. An Adapter depends on components on both sides of itself, making those components independent of each other. The adapters are small enough to update quickly, and may easily be replaced with stubs for testing or running a component in isolation.
+Applicability
+Here follows a list of types of projects which may benefit from applying the architecture under review, and another list of those which it is more likely to hurt.
+Relations
+These are illustrated through an optional sequence of diagrams, showing the (extension or implementation) metapattern applied to various kinds of architectures, followed by a list of relations between the current and other metapatterns.
+Variants and examples
+A metapattern usually unites many variations of several patterns. Here we may have a section per dimension of variability, and often another section with well-known patterns and architectures that match the metapattern.
+
+
+When a pattern is listed under several metapatterns (as often seen with extension components), the headers of the multiple pattern descriptions cross-link to each other.
+In other cases I had to include several variants that do not properly belong to the metapattern under review, just to avoid confusion with terminology and point the reader to the right chapter. For example, Modular Monolith has a module per subdomain, thus it belongs to Services rather than Monolith. Still, when the chapter on Monolith was not mentioning it, I was blamed for misunderstanding the Monolithic Architecture. Such patterns are marked as (misapplied) or (inexact).
+I tried to show the difference between synonymous names for every variant or example whenever I could identify one.
+Evolutions
+This section covers a brief summary of possible changes to the architecture under review. Each change leads to a new architecture which usually belongs to another metapattern.
+Appendix E discusses many evolutions in greater detail: ● A diagram that shows the original and resulting structures. ● The list of patterns, present in the resulting architecture. More general forms of each
+pattern are given in parentheses, i.e. Pattern (Metapattern (Parent Metapattern)). ● The goal(s) of the transition. ● The prerequisites that enable the change. ● A short description of the change and the resulting system. ● Lists of pros and cons of the evolution. ● An optional list of metapatterns that the resulting system may evolve into and their
+benefits in the context of the current evolution.
+

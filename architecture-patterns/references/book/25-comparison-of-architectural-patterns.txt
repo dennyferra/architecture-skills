@@ -1,0 +1,200 @@
+Comparison of architectural patterns
+This chapter is a compilation of small sections, each of which examines one aspect of the architectural patterns included in this book. It shows the value of having the list of metapatterns to iterate over and analyze.
+Sharing functionality or data among services
+Architectural patterns manifest several ways of sharing functionality or data among their components. Let’s consider a basic example: calls to two pieces of business logic need to be logged, while the logger is doing something more complex than mere console prints. Additionally, the business logic also needs to access a system-wide counter.
+Direct call
+The simplest way to use a shared functionality (an aspect) is to call the module which implements it directly. This is possible if the users and the provider of the aspect reside in the same process, as in a Monolith or module-based (single application) Layers.
+Sharing data inside a process is similar, but usually requires some kind of protection, such as a readers-writer lock, around it to serialize access from multiple threads.
+Make a dedicated service
+In a distributed system you can place the functionality or data to share into a separate service to be accessed over the network, yielding a Service-Oriented Architecture for shared utilities or a Shared Repository / Polyglot Persistence for shared data.
+
+
+Delegate the aspect
+A less obvious solution is delegating our needs to another layer of the system. To continue our example of logging, a Proxy may log the user requests and a Middleware – the interservice communication. In many cases one of these generic components is configurable to record every call to the methods which we need to log – with no changes to the code!
+In a similar way a service may behave as a function: receive all the data it needs in an input message and send back all its work as an output – and let the database access remain the responsibility of its caller.
+Replicate it
+Finally, each user of a component can get its own replica. This is done implicitly in Shards, and explicitly in Service Mesh of Microservices for libraries or Data Grid of Space-Based Architecture for data.
+Another case of replication is importing the same code in multiple services, which happens in single-layer Nanoservices.
+
+
+Summary
+There are four basic ways to share functionality or data in a system: ● Deploy everything together – messy yet fast and simple. ● Place the component in question into a shared service to be accessed over the
+network – slow and less reliable. ● Let another layer of the system both implement and use the needed function on your
+behalf – easy but generic, thus it may not always fit your code’s needs. ● Make a copy of the component for each of its users – fast and reliable, but the copies
+are hard to keep in sync.
+Pipelines in architectural patterns
+Several architectural patterns involve a unidirectional data flow – a pipeline. Strictly speaking, every data packet in a pipeline should:
+● Move through the system over the same route with no loops. ● Be of the same type, as a part of a data stream. ● Retain its identity on the way. ● Retain temporal order – the sequence of packets remains the same over the entire
+pipeline. Staying true to all of these points makes Pipes and Filters – one of the oldest known architectures. Yet there are other architectures that discard one or more of those conditions:
+Pipes and Filters
+Pipes and Filters is about stepwise processing of a data stream. Each piece of data (a video frame, a line of text, or a database record) passes through the entire system.
+This architecture is easy to build and it has a wide range of applications, from hardware to data analytics. Though each pipeline specializes in a single use case, it is often possible to build many different pipelines from the same set of generic components, which is actually practiced by Linux admins in their use of shell scripts [DDIA].
+
+
+Choreographed Event-Driven Architecture
+Relaxing the type and loosening the identity criteria opens the way to Choreographed Event-Driven Architecture, in which a service publishes notifications about everything it does which may be of interest to other services. In such a system:
+● There are multiple kinds of events going in different directions, as if several branched pipelines were built over the same set of services.
+● A service may aggregate multiple incoming events to publish a single, seemingly unrelated, event later, when a certain condition is met. For example, a warehouse delivery collects individual orders till it gets a truckload of them, or until the evening comes and no new orders are accepted.
+This architecture covers way more complex use cases than Pipes and Filters, because multiple pipelines are present in the system and because processing an event is allowed to have loosely related consequences (as with the parcel and truck).
+Command Query Responsibility Segregation (CQRS)
+When data from events is stored for a future use (as with the aggregation above), both the type and the temporal order are ignored, but the data identity may be retained. A CQRS-based system separates the paths for write (command) and read (query) requests, making a kind of data processing pipeline with the database, which stores events for an
+
+
+indeterminate amount of time, in the middle. It is the database that reshuffles the order of events, as a record it stores may be queried at any time, maybe in a year from its addition – or never at all.
+Model-View-Controller (MVC)
+Model-View-Controller completely neglects the type and identity limitations. It is a coarse-grained pattern where the input source produces many kinds of events that go to the main module which does something and outputs another stream of events which have no obvious relation to the input. A mouse click does not necessarily result in a screen redraw, while a redraw may happen on timer without any user actions. In fact, this pattern conjoins two separate, short pipelines.
+Summary
+There are four architectures with unidirectional data flow, which is characteristic of Pipelines:
+● Pipes and Filters, ● Choreographed Event-Driven Architecture (EDA), ● Command (and) Query Responsibility Segregation (CQRS), ● Model-View-Controller (MVC). The first two, being true Pipelines, are built around data processing and transformation, while for the others it is just an aspect of implementation – their separation of input and output yields pairs of streams.
+Dependency inversion in architectural patterns
+I am no fan of SOLID – to the extent of being unable to remember what those five letters mean – thus I was really surprised to notice that one of its principles, namely dependency inversion, is quite common with architectural patterns, which means that it is much more generic than OOP which it is promoted for.
+Let’s see how dependency inversion is used at the system level.
+
+
+Patterns that build around it
+Both Plugins and the derived Hexagonal Architecture rely on dependency inversion for the same reason – to protect the core, which contains the bulk of the code, from variability in the external components it uses. The core operates interfaces (SPIs) which it defines so that it may not care exactly what is behind the interface.
+It is the nature of the polymorphic components that distinguishes those patterns: ● Plugins allow for small pieces of code, typically contributed by outside developers, to
+provide customizable parts of the system’s algorithms and decision making. Oftentimes the core team has no idea of how many diverse plugins will be written for their product. ● Hexagonal Architecture is about breaking dependency of the core on external libraries or services by employing Adapters. Each adapter depends both on the core’s SPI and on the API of the component which it adapts. As interfaces and contracts vary among vendors and even versions of software, which we want to be interchangeable, we need adapters to wrap the external components to make them look identical to our core. Besides that, stub or mock adapters help develop and test the core in isolation.
+
+
+Patterns that often rely on it
+A few more patterns tend to use this approach to earn its benefits, even though dependency inversion is not among their integral features:
+● Microkernel, yet another metapattern derived from Plugins, distributes resources of providers among consumers. Polymorphism is crucial for some of its variants, including Operating System, but may rarely benefit others, such as Software Framework.
+● Top-Down Hierarchy distributes responsibility over a tree of components. If the nodes of the tree are polymorphic, they are easier to operate, and there is dependency inversion. However, in practice, a parent node may often be so strongly coupled to the types of its children that polymorphism becomes impractical.
+● In another kind of Hierarchy, namely Cell-Based Architecture (aka Services of Services), each Cell may employ a Cell Gateway and outbound Adapters or Ambassador Plugins to isolate its business logic from the environment – just like its parent Hexagonal Architecture does for a monolithic core.
+
+
+Patterns that may use it
+Finally, two basic architectures, Layers and Services, may resort to something similar to dependency inversion to decouple their constituents:
+● We often see a higher layer to depend on, and a lower layer to implement a standardized interface, like POSIX or SQL, to achieve interoperability with other implementations (which is yet another wording for polymorphism).
+● A service may follow the concept of Hexagonal Architecture by using an Anti-Corruption Layer or CQRS Views as Adapters that protect it from changes in other system components.
+Summary
+Many architectural patterns employ dependency inversion by adding: ● an interface to enable polymorphism of their lower-level components or ● Adapters to protect a component from changes in its dependencies.
+These two approaches apply in different circumstances: ● If you can enforce your rules of the game on the suppliers of the external
+components, you merely define an SPI, and expect the suppliers to implement and obey it. ● If the suppliers are independent and it is your side that adapts to their rules, you should add Adapters to translate between your lovely SPI and their whimsical APIs.
+Indirection in commands and queries
+We can solve any problem by introducing an extra level of indirection – states the old adage. We will not explain how this rule drives deep learning, at least for now. Instead, let’s concentrate our effort on indirection in communication between services.
+Each component operates its own domain model [DDD] which translates into objects and/or procedures convenient for use in the component’s subdomain. However, should a system cover multiple subdomains, the best models for its parts to operate start to mismatch. Furthermore, they are likely to diverge progressively over time as requirements heap up and the project matures.
+If we want for each module or service to continue with a model that fits its needs, we have to protect it from the influence of models of its neighbor components by employing indirection – a translator – between them.
+
+
+In a system of subdomain-dedicated Services a service may need to operate entities that are defined in another service’s subdomain. For example, the financial and recruiting departments’ software operates employees, but the employee data which each department needs is different. Moreover, it also differs from the employee records in the HR department which is responsible for adding, editing, and discarding the employees. We don’t want our accountants to spend their nights seeking the correlation between salaries, birthday horoscopes from HRs, and MBTI test scores from the recruiters.
+Command (OLTP) systems
+More often than not our system consists of services that command each other: via RPCs, requests, or even notifications – no matter how, one component makes a call to action which other(s) should obey.
+In such a case we employ an Adapter between two services, or an Orchestrator when cooperation of several services is needed to execute our command:
+● An Anticorruption Layer is an Adapter on the dependent service’s side: as soon as we call another service, we start depending on its interface, while it is in our interest to isolate ourselves from its peculiarities and possible future changes. Thus we should better write and maintain a component to translate the foreign interface, defined in terms of the foreign domain model, into terms convenient for use within our code. Even if we subscribe to notifications, we may also want to have an Adapter to transform their payload.
+● An Open Host Service resides on the other side of the connection – it is an Adapter that a service provider team installs to hide the implementation details of their service from its users. It will typically translate from the provider’s domain model into a more generic (subdomain-agnostic) interface suitable for use by services that implement other subdomains.
+● An Orchestrator (which can be an API Composer, Process Manager, or Saga Orchestrator) spreads a command to multiple services, waits for each of them to execute its part, and cleans up after possible failures. It tends to be more complex than other translators because of the coordination logic involved.
+
+
+Query (OLAP) systems
+There is often another aspect of communication in a system, namely, information collection and analysis. And it runs into a different set of issues which cannot be helped by mere interface translation.
+Each service operates and stores data in its own format and schema which matches its domain model, as discussed above. When another service needs to analyze the foreign data according to its own domain model, it encounters the fact that the foreign format(s) and schema(s) don’t allow for efficient processing – in the worst case it would have to read and re-process the entire foreign service’s dataset to execute its query.
+The solution employs an intermediate database as a translator from the provider’s to the consumer’s preferred data access mode, format, and schema:
+● A CQRS View resides in the data consumer and aggregates the stream of changes published by the data provider. This way the consumer can know whatever it needs about the state of the provider without making an interservice call.
+● Data Mesh is about each service exposing a general-use public interface for streaming and/or querying its data. Maintaining one often requires the service to set up an internal Reporting Database.
+● A Query Service aggregates streams from multiple services to collect their data together, making it available for efficient queries (joins).
+A mixed case
+Ambassador Plugins (called Extensions by Uber) employ both logic and data indirection. When a service needs to modify the behavior of another service, it both writes a plugin for
+
+
+the target service and extends its domain events stream with opaque data fields which the newly created plugin can operate without consulting its origin service. The host (plugin’s target) service passes the extra data fields to the plugin which processes them and stores the data it needs in a dedicated table in its host’s database.
+When the service with Plugins has to make a decision, it calls every registered plugin as a part of its workflow. The plugin reads the data it saved to its host’s database, processes it according to the business rules or its origin subdomain, and returns results – without any slow and failure-prone interservice calls!
+Summary
+We see that though command-dominated (operational or transactional) and query-dominated (analytical) systems differ in their problems, the architectural solutions which they employ to decouple their component services match perfectly:
+● An Anticorruption Layer or CQRS View is used on the consumer’s side, ● An Open Host Service or Data Mesh’s Reporting Database is on the provider’s side, ● An Orchestrator or Query Service coordinates multiple providers. Which shows that the principles of software architecture are deeper than the CQRS dichotomy itself.
+The multiform read-write separation
+When people discuss read-write separation at the system level, they tend to imply CQRS which dedicates a pair of services, one each for handling read and write requests. However, there are other ways to subdivide a system, and each of them can be used with read-write separation:
+Replicas
+We can deploy read-only replicas of the system’s database for nearly unlimited scalability of read traffic without introducing distributed transactions or the need to resolve write conflicts. This is because all the writes go to the same database replica. However, the system still suffers from replication lag between the write and read replicas.
+
+
+Layers
+It is common to cache a subset of the system’s state in one of its upper layers so that the majority of read requests are answered without the need to access the rest of the system’s components.
+A Response Cache saves responses to the latest client queries (read requests) and reuses them to reply to matching incoming requests. It cannot help with commands (write request) because a command will change something inside the system, and additionally even the cache itself must be updated after a command passes through it.
+The diagram shows Invalidate-On-Write caching. There are other options with specific benefits and drawbacks. Control software usually involves an integrated model for the system it controls. Its
+algorithms make decisions based on the embedded model without querying the real hardware. And once a decision is made, it is then enacted in the hardware.
+Services
+One or two of the system’s layers may serve commands and queries with functionally different components.
+Command Query Responsibility Segregation (CQRS) processes the commands and queries in separate modules or services. That can be beneficial because one of the main
+
+
+concerns with commands is keeping the edited record’s data self-consistent while queries often focus on aggregating multiple records. These two activities have very little in common and even differ in the optimal representation of the data they process, therefore they are easy to separate.
+Online Transaction Processing (OLTP) and Online Analytical Processing (OLAP), being the names for command- and query-optimized databases, respectively, bring read-write separation to the data layer. The pair of OLTP and OLAP databases used by a (sub)system may differ in their schema, engine, and even type (SQL vs NoSQL). Replication lag applies here as well.
+CQRS and the OLAP/OLTP separation or read-only database replicas often go together:
+
+
+Time division
+Surprisingly, some systems rely on read and write separation along the time axis. In simple terms, it’s like using a system-wide readers-writer lock.
+In (Re)Actor-with-Extractors, the entire system (e.g. a computer game engine) undergoes alternating read and write phases, allowing for efficient lock-free simulation of multiple interacting objects.
+Multiversion Concurrency Control (MVCC) assigns each database request to a data snapshot: queries operate on the current snapshot while a command requires a new snapshot to be allocated for future changes. That resolves the architectural forces conflict between long-running queries and real-time updates at the cost of the queries returning stale data.
+
+
+Interleaving subsystems
+A Data Mesh builds a graph of analytical data stores, called Data Product Quanta (DPQ), which exists in parallel to and is co-located with the system it extracts data from. That almost completely decouples the transactional and analytical data flows.
+Summary
+CQRS is far from being the only way to separate read and write requests at the system level. Many other architectural patterns, from the ubiquitous Response Cache to much less well known (Re)Actor-with-Extractors and Data Mesh, apply the same principle in ingenious ways.
+Latency optimizations on the system level
+Identifying and optimizing hot spots in the code may boost the performance of your system, but the improvement is unlikely to be drastic unless the code was poorly written initially, a condition known as premature pessimization. Conversely, a single system-level optimization, if successful, can remove unnecessary network calls and file access operations from the hot path, sometimes both improving latency by an order of magnitude and lowering the load on the main system.
+Shortcutting
+The most obvious way to speed up answering a request or reacting to an event is to skip some of the involved system components.
+
+
+In an early response one of the first components to receive the input may immediately generate an answer or block the input from reaching the rest of the system:
+● A Firewall or Rate Limiter blocks disallowed requests. It may send a pre-generated response or ignore the input.
+● A Response Cache may answer a client request without consulting the underlying business logic if it has recently seen an identical request and remembered the response.
+● The first component of a Pipeline may immediately notify the client that its request has been accepted and then push the request down the pipeline for actual processing.
+It’s hard to imagine anything that responds faster than such systems.
+It is also possible to bypass the main system, either completely or for a rapid provisional response:
+● A hierarchical control system often relies on its low-level nodes to react rapidly to incoming events while its high-level business logic analyzes the situation and chooses the best long-term strategy.
+● Various kinds of Hexagonal Architecture and Microkernel tend to bypass their core components as a performance optimization. ○ This is why there is the communication path between the view and controller in Model-View-Controller. ○ Low latency systems often rely on DPDK which maps network packets directly into the application’s memory.
+
+
+Finally, one of the system components may be omitted from interactions in some scenarios or once it has fulfilled its role:
+● A Half-Proxy connects the client to a matching server and then steps out of the way. ● An open layer (or open orchestrator) may be used in processing some requests but
+omitted for others. Likewise, Layered Orchestrator relies on bypassing the complex orchestration logic for the most common use cases. ● Telephony servers and Middleware exist in general to help their clients find each other and establish a direct connection.
+Co-locating
+Each network hop causes delay, therefore we should co-locate as many components as possible:
+● The most common example is the frontend tier which runs on a user device and thus provides for seamless user interaction.
+● An Ambassador Proxy is co-located with a client application but acts on the system’s behalf. An example is a Sharding Proxy which lets the client software connect directly to the shard which contains the client’s data.
+● A Sidecar co-locates generic code with a system’s service. Sidecars are used in Service Mesh and Space-Based Architecture to reduce latency between the business logic and the distributed communication infrastructure.
+
+
+● Distributed Microkernels invest in co-location optimizations: ○ Actor frameworks tend to move the actors between hosts to ensure that intensely interacting actors run on the same host. ○ In AUTOSAR it is preferable to run an application and the services which it uses on the same chip.
+● Monolith is the pattern in which everything is co-located, therefore it can have very low latency if properly implemented.
+Preloading and preprocessing
+If you have all the data you need in the right place and right format, you can use it right away:
+● Actors and Space-Based Architecture keep the data in operating memory next to the code which uses it. They are blazingly fast.
+● Most implementations of Response Cache keep the data in memory as well. ● Various kinds of Polyglot Persistence stream changes to a derived database
+specialized in queries or analytics: ○ CQRS often relies on a derived OLAP database to answer queries. A Reporting
+Database plays the same role for analytical reports. ○ A Memory Image or Materialized View collects state changes from event sourcing
+into an in-memory state snapshot. ○ A CQRS View Database or Query Service collects events from the system’s
+services to aggregate the data which its clients find useful.
+
+
+○ A Front Controller keeps track of the status of requests which are being processed by a Pipeline.
+○ An External Search Index supports efficient search in a large collection of documents or data records.
+● An Interpreter may compile user scripts which it runs for faster execution.
+All at once
+If your system does not allow for any one of the individual optimizations listed above, there is still a chance to apply them all at once, though not without a certain planning and effort. In this approach one component injects a part of its business logic, together with preprocessed data to base decisions on, into another component which handles incoming events. This allows the second component to process certain kinds of incoming messages without any external help or network communication:
+● In high frequency trading it is a common practice to encode simple precomputed trading rules into an FPGA chip or a programmable network card. That removes the delay caused by the host’s operating system and results in nearly instantaneous trading decision and response when the incoming price notification matches one of the preprogrammed trading rules.
+● A service which is originally dependent on other services may instead publish an interface for the other services’ teams to write Ambassador Plugins which it would call as strategies during request processing. As plugins tend to be co-located with the host process, the interservice calls disappear, making request processing much faster and more stable. However, in many cases there will be a need for the service on which behalf the plugin acts to feed an event stream to its plugin to supply the plugin’s decision-making logic with data, further complicating the practical use of Ambassador Plugins.
+
+
+Non-blocking
+When requests access shared resources, they may block or slow each other down. Therefore the fastest systems either avoid blocking anything during request processing, or avoid sharing resources between their clients:
+● A component that processes every event with a non-blocking callback is known as Proactor. It grants the component real-time properties at the cost of hard-to-read code.
+● Shards dedicate database instances to subsets of the system’s clients, thus lowering the chance for one client’s requests to negatively affect others.
+● Actor systems use both of the foregoing latency optimizations: they dedicate one non-blocking actor to each client.
+● A Space-Based Architecture (shown above) creates multiple in-memory replicas of its data, each serving client requests. The replicas synchronize their states in background, but there is still a chance of a write conflict when multiple clients simultaneously edit the same data.
+
+
+Miscellaneous optimizations
+There are also several optimizations which don’t fit into wider categories:
+● An Orchestrator may split a request into subrequests to several services or shards for parallel processing, as shown on the diagram above.
+● Request hedging is sending an incoming request to multiple copies of the system in parallel and accepting the first response available. It greatly improves tail latency and system stability.
+● Fine-tuning the persistence layer often drastically improves latency. The techniques range from using a pair of SQL + NoSQL databases to moving the historical data from the main database to a backup storage.
+● Shared memory provides for the fastest interprocess communication.
+Summary
+The common system-level latency optimization techniques for request processing include bypassing some of the system’s components, co-locating components with each other or with the client, and preloading or preprocessing the data needed to answer requests. Though each of these optimizations is powerful on its own, they can be used together to instantly answer a subset of client requests. Furthermore, there are specialized optimizations such as request hedging or non-blocking which improve latency of a single subsystem.
+

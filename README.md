@@ -1,0 +1,18 @@
+# architecture-skills
+
+Two Claude Code skills:
+
+- `architecture-patterns`: which pattern fits a design or refactoring, with trade-offs.
+- `architecture-audit`: what an existing codebase's architecture is, where it drifts and whether it fits.
+
+## Install
+
+Both folders must sit side by side in `~/.claude/skills/` (the audit reads the pattern catalog). On Windows, from this repo:
+
+```powershell
+foreach ($n in 'architecture-patterns','architecture-audit') { New-Item -ItemType Junction -Path "$HOME\.claude\skills\$n" -Target (Resolve-Path $n) }
+```
+
+## Attribution
+
+The pattern catalog is condensed from *Architectural Metapatterns: The Pattern Language of Software Architecture* v1.2.1 by Denys Poltorak (editor Lars Noodén), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The summaries are adaptations; `architecture-patterns/references/book/` holds text extracted from the PDF, without diagrams. The drift signs in `architecture-audit` are not from the book.

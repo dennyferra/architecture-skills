@@ -1,0 +1,113 @@
+Plugins
+
+Overspecialize, and you breed in weakness. Customize the system through attachable
+
+modules.
+
+Known as: Plug-In Architecture [FSA], Extension Architecture, (misapplied) Microkernel
+
+(Architecture) [POSA1, POSA4, SAP, FSA], Plugin [PEAA], Strategy [GoF, POSA4],
+
+Reflection [POSA1, POSA4], Aspects, Hooks.
+
+Structure: A Monolith or subsystem extended with one or more modules that customize
+
+its behavior.
+
+Type: Implementation, extension components.
+
+Benefits
+
+Drawbacks
+
+Some aspects are easy to customize
+
+Testability is poor (too many combinations)
+
+The customized system is relatively
+
+Performance is suboptimal
+
+light-weight
+
+Platform-specific optimizations are supported Designing good SPIs for plugins is hard
+
+The custom pieces may be written in a
+
+different programming language or DSL
+
+References: [SAP] and [FSA] mistakenly call this pattern Microkernel and dedicate
+
+chapters to it.
+
+Most systems require some extent of customizability that may range from the basic codec selection by a video player to the screens full of tools and wizards unlocked once you upgrade your subscription plan. This is achieved by keeping the core functionality separate from its extensions, which are developed by either your team or external enthusiasts to fine-tune the behavior of the system. The cost of flexibility is paid in complexity of design – the need to predict which aspects should be customizable and which SPIs (Service Provider Interfaces) are good for both known and still unknown uses by the extensions. If the communication between the core and plugins is heavy, performance may suffer.
+
+
+Performance
+Using plugins usually degrades performance. The effect may be negligible for in-process plugins (such as strategies or codecs) but it becomes noticeable if inter-process communication or networking is involved.
+The only case for a plugin to improve performance of a system that I can think of is when a part of the client’s business logic moves to a lower layer of a system or to another service forming an Ambassador Plugin. That is similar to the strategy injection optimization for Layers. Real-world examples include:
+● The use of stored procedures in databases, ● HFT rules and price tables uploaded to a network card or FPGA, ● Customization of a supplier Cell for varying needs of its client cells in
+Domain-Oriented Microservice Architecture.
+
+
+Dependencies
+Each plugin depends on the core’s API (for Addons) or SPI (for Plugins) for the functionality it extends. That makes the APIs and SPIs nearly impossible to modify, only to extend, as there tend to be many plugins in the field, some of them out of active development, that rely on any given method of the already published interfaces.
+Applicability
+Plugins are good for: ● Product lines. The shared core functionality and some plugins are reused by many
+flavors of the product. Per-client customizations are largely built using existing plugins. ● Frameworks. A framework is a functional core to be customized by its users. When shipped with a set of plugins it becomes ready-to-use. ● Platform-specific customizations. Plugins allow both for native look and feel (e.g. desktop vs mobile vs console) and for the use of platform-specific hardware. Plugins do not perform well in: ● Highly optimized applications. Any generic code tends to be inefficient. A generic SPI that serves a family of plugins is unlikely to be optimized for the use by any one of them.
+
+
+Relations
+Plugins: ● Implement Monolith, Layers, or Cell. ● Extend a Monolith, Layers, or Cell with one or two layers of services.
+Variants
+Plugins are omnipresent if we take Strategy [GoF] for a kind of plugin. They vary:
+By the direction of communication
+A plugin may: ● Provide input to the core (as UI screens and CLI connections do). ● Receive output from the core (e.g. collection of statistics). ● Participate in both input and output (like health check instrumentation). ● Take the role of Controller (Orchestrator) – the plugin processes events from the core
+and decides on the core’s further behavior. ● Be a data processor – the plugin implements a part of a data processing algorithm
+which is run by the core. This enables platform-specific optimizations, like SIMD or DSP.
+By linkage
+Plugins may be built in or selected dynamically: ● Every flavor (e.g. free, lite, pro, premium) of a product line incorporates a single set
+of plugins (configuration) built into the application. Web services often use this kind of customization for Multitenancy. ● Other systems choose and initiate their plugins on startup according to their configuration files or licenses. ● Still others support attaching and detaching plugins dynamically at runtime.
+
+
+By granularity
+Plugins come in different sizes: ● Small functions or classes are built into the core. They seem to implement the
+Strategy [GoF] / Plugins [PEAA] design patterns. ● Aspects, such as logging and memory management, pervade a system and are
+accessed from many places in its code. Reflection [POSA1, POSA4] probably belongs there. ● Modules are plugged in as separate system components. This kind of Plugins matches the topic of this book and is further developed by Hexagonal Architecture and Microkernel.
+By the number of instances
+A plugin may be: ● Mandatory (1 instance), like a piece of algorithm used by the core for a calculation. ● Optional (0 or 1 instance), like a smart coloring scheme for a text editor. ● Subscriptional (0 or more instances), like log output which may go to a console, the
+system log, a log file, socket, or to all of them simultaneously.
+By execution mode
+Plugins may be: ● Linked as a binary code called from within the core. ● Written in a domain-specific language (DSL) and interpreted by the core. ● Remote, available as a stand-alone web service or even hardware component which
+the core needs to access through a dedicated protocol.
+Examples
+Plugins can take different roles and places in the system. Though their classification and naming has never been well established, we can discern the following kinds of plugins, which are non-exclusive, meaning that a single application may support some or all of them at once:
+● A true Plugin provides custom low-level functionality. ● An Ambassador Plugin injects a part of a given service’s business logic into another
+service. ● An Extension modifies its target’s workflow (use cases). ● An Addin is a deeply integrated optional part of a system’s core logic. ● An Addon is an addition that wraps an application to improve user experience.
+
+
+True Plugin (or Plug-in)
+A true plugin is registered with and called by the system’s core to provide (as an algorithm) or extend (as a custom step) a specific low-level functionality. It is usually made by a third party.
+Customizable software often exposes multiple interfaces for different kinds of plugins, some of which are optional (0 or 1 instance) or subscriptional (multiple instances) as explained earlier.
+Examples: codecs in a video player, country-specific tax calculation rules in accounting software, or filters in a traffic sniffer.
+Ambassador Plugin, Logic Extension
+A service may accept plugins that act on behalf of peer services (are are their Ambassadors) and are implemented by their teams. That inverts dependencies: whoever wants to affect the behavior of your service uses your SPI to inject their code into your service which apart from that remains self-contained. As a result, whatever used to be a system-wide workflow becomes limited to a single subdomain.
+Though an Ambassador Plugin (aka Uber’s Logic Extension) may call the service on whose behalf it acts, it is preferable performance-wise for it to make independent decisions without cross-service calls (it works as a smart Cache that provides decisions instead of data). For data-driven decisions the ambassador may need to opaquely receive and store data (Data Extension) in its host’s data store.
+
+
+Ambassador Plugins are widely used in Uber’s Domain-Oriented Microservice Architecture to decouple its Cells.
+Extension
+An Extension changes use cases by modifying the application’s business logic, but it is still called by the application’s core. An Extension may install a group of low-level plugins which add to the system’s low-level functionality whatever tools the extension relies on.
+Examples: IDE customization.
+Addin (or Add-in)
+An Add-in is deeply integrated with the core – the system has been originally designed to provide it thorough access to its internals. It comes from the system’s creators or external teams that commit to the system core’s codebase.
+Examples: complex extensions for web browsers or static website generators.
+
+
+(inexact) Addon (or Add-on)
+Though any of the variants of Plugins described above may sometimes be called an addon, there is a kind of system extension which perfectly matches the meaning of the word.
+A true Addon is built on top of the system’s API (not a dedicated SPI as with other kinds of Plugins) and calls into the system from outside – it is a kind of an external Adapter or even Orchestrator for the system.
+Examples: applications that provide user interface for command-line tools such as git.
+Summary
+Plugins allow for customization of a component’s behavior at the cost of increased complexity, poor testability, and somewhat reduced performance.
+
