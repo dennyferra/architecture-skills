@@ -7,6 +7,16 @@ Two Claude Code skills:
 
 ## Install
 
+With the [skills CLI](https://github.com/vercel-labs/skills), for Claude Code, in your user folder:
+
+```sh
+npx skills add dennyferra/architecture-skills --skill '*' -g -a claude-code
+```
+
+Install both skills: the audit reads the pattern catalog from its sibling folder.
+
+### From a clone
+
 Both folders must sit side by side in `~/.claude/skills/` (the audit reads the pattern catalog). On Windows, from this repo:
 
 ```powershell
