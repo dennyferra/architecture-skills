@@ -41,3 +41,5 @@ description: Software and systems architecture reference based on Denys Poltorak
 
 ## Attribution
 Condensed and reorganized from *Architectural Metapatterns: The Pattern Language of Software Architecture* v1.2.1 by Denys Poltorak (editor Lars Noodén), licensed CC BY 4.0. Summaries are adaptations; `references/book/` holds text extracted from the PDF, without its diagrams. "Sandwich" and the taxonomy are the author's, so say so when using terms others may not know.
+
+Source: <https://metapatterns.io/>. License: <https://creativecommons.org/licenses/by/4.0/>. Not endorsed by the author.
